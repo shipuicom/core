@@ -11,14 +11,18 @@ import {
 } from '@modelcontextprotocol/sdk/types.js';
 import fs from 'fs';
 import path from 'path';
+import { fileURLToPath } from 'url';
 
-const __dirname = path.dirname(new URL(import.meta.url).pathname);
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-// When bundled, components.json will be in ../assets/mcp/ relative to the binary
-// But for local dev it's in the same folder as scan.ts
-const LOCAL_DATA = path.join(__dirname, 'components.json');
-const BUNDLED_DATA = path.join(__dirname, '../assets/mcp/components.json');
-const DATA_FILE = fs.existsSync(LOCAL_DATA) ? LOCAL_DATA : BUNDLED_DATA;
+// Bundled: the binary is <pkg>/bin/mcp/index.js and the data <pkg>/assets/mcp/.
+// Local dev (`bun mcp-server/index.ts`): scan.ts also writes a copy next to this file.
+const DATA_CANDIDATES = [
+  path.join(__dirname, '../../assets/mcp/components.json'),
+  path.join(__dirname, 'components.json'),
+  path.join(__dirname, '../projects/ship-ui/assets/mcp/components.json'),
+];
+const DATA_FILE = DATA_CANDIDATES.find((f) => fs.existsSync(f)) ?? DATA_CANDIDATES[0]!;
 
 interface ComponentData {
   name: string;
@@ -29,22 +33,108 @@ interface ComponentData {
   path: string;
   description?: string;
   keywords?: string[];
-  inputs: { name: string; type: string; description?: string; defaultValue?: string; options?: string[]; twoWay?: boolean }[];
-  outputs: { name: string; type: string; description?: string }[];
+  inputs: {
+    name: string;
+    type: string;
+    description?: string;
+    defaultValue?: string;
+    options?: string[];
+    twoWay?: boolean;
+    required?: boolean;
+    transform?: string;
+    acceptsAttribute?: boolean;
+    configKey?: string;
+  }[];
+  outputs: { name: string; type: string; description?: string; twoWayOf?: string }[];
   methods: { name: string; parameters: string; returnType: string; description?: string }[];
   cssVariables: { name: string; defaultValue?: string; description?: string }[];
-  examples: {
-    name: string;
-    html: string;
-    ts: string;
-  }[];
+  /** References into examples.json. */
+  examples: { name: string; id: string }[];
+}
+interface ExampleSource {
+  name: string;
+  path: string;
+  html: string;
+  ts: string;
 }
 
+let cache: ComponentData[] | undefined;
 function loadData(): ComponentData[] {
+  if (cache) return cache;
   if (!fs.existsSync(DATA_FILE)) {
+    console.error(`ShipUI MCP: component data not found (looked in ${DATA_CANDIDATES.join(', ')})`);
     return [];
   }
-  return JSON.parse(fs.readFileSync(DATA_FILE, 'utf-8'));
+  return (cache = JSON.parse(fs.readFileSync(DATA_FILE, 'utf-8')));
+}
+
+// Example sources are stored once (a page example is shared by many blocks) next to components.json.
+let examplesCache: Record<string, ExampleSource> | undefined;
+function loadExamples(): Record<string, ExampleSource> {
+  if (examplesCache) return examplesCache;
+  const file = path.join(path.dirname(DATA_FILE), 'examples.json');
+  return (examplesCache = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf-8')) : {});
+}
+
+/** A component with its example references resolved to source. */
+function withExamples(c: ComponentData) {
+  const sources = loadExamples();
+  return {
+    ...c,
+    examples: c.examples.map((e) => {
+      const src = sources[e.id];
+      return { name: e.name, id: e.id, path: src?.path, html: src?.html ?? '', ts: src?.ts ?? '' };
+    }),
+  };
+}
+
+function cssVar(v: { name: string; defaultValue?: string }) {
+  return `- \`${v.name}\`${v.defaultValue ? `: \`${v.defaultValue}\`` : ''}`;
+}
+
+/** Every global token as generated from styles/core/core/variables.scss, grouped by family. */
+function globalTokenList(components: ComponentData[]): string {
+  const vars = components.find((c) => c.selector === 'global-variables')?.cssVariables ?? [];
+  const groups: [string, RegExp][] = [
+    ['Palette scales (1–12, gradients g2/g3, contrast c8)', /^--(primary|accent|warn|error|success|base)-/],
+    ['Typography', /^--(display|title|paragraph|code)-|^--font-/],
+    ['Shape', /^--shape-/],
+    ['Spacing: fixed steps', /^--space-/],
+    ['Spacing: density-driven padding / gap tiers', /^--(pad|gap)-/],
+    ['Shadows & borders', /^--(box-shadow|border)-/],
+    ['Website blocks', /^--block-/],
+  ];
+  const used = new Set<string>();
+  const sections = groups.map(([title, re]) => {
+    const list = vars.filter((v) => re.test(v.name) && !used.has(v.name));
+    list.forEach((v) => used.add(v.name));
+    return list.length ? `### ${title}\n${list.map(cssVar).join('\n')}` : '';
+  });
+  const rest = vars.filter((v) => !used.has(v.name));
+  if (rest.length) sections.push(`### Other\n${rest.map(cssVar).join('\n')}`);
+  return sections.filter(Boolean).join('\n\n');
+}
+
+/** Component variable prefixes (`--btn-*` → [shButton]) derived from the scanned stylesheets. */
+function componentPrefixList(components: ComponentData[]): string {
+  const shared = new Set(['sheet', 'ff', 'c', 'loader', 'chip', 'pad', 'gap', 'base', 'primary']);
+  const byPrefix = new Map<string, Set<string>>();
+  for (const c of components) {
+    if (c.selector === 'global-variables' || c.selector === 'sheet-variables') continue;
+    const counts = new Map<string, number>();
+    for (const v of c.cssVariables) {
+      const p = v.name.slice(2).split('-')[0]!;
+      if (!shared.has(p)) counts.set(p, (counts.get(p) ?? 0) + 1);
+    }
+    const top = [...counts].sort((a, b) => b[1] - a[1])[0]?.[0];
+    if (!top) continue;
+    if (!byPrefix.has(top)) byPrefix.set(top, new Set());
+    byPrefix.get(top)!.add(c.selector);
+  }
+  return [...byPrefix]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([p, sels]) => `- \`--${p}-*\`: ${[...sels].map((s) => `\`${s}\``).join(', ')}`)
+    .join('\n');
 }
 
 const server = new Server(
@@ -91,7 +181,7 @@ server.setRequestHandler(ReadResourceRequestSchema, async (request) => {
       {
         uri: request.params.uri,
         mimeType: 'application/json',
-        text: JSON.stringify(component, null, 2),
+        text: JSON.stringify(withExamples(component), null, 2),
       },
     ],
   };
@@ -143,7 +233,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       },
       {
         name: 'get_css_variable_abbreviations',
-        description: 'Get the complete cheat sheet for minified CSS variables and abbreviations used in ShipUI components (e.g. btn-c-h)',
+        description: 'Get the complete cheat sheet for minified CSS variables and abbreviations used in ShipUI components (e.g. --btn-px, --sheet-bg-h)',
         inputSchema: {
           type: 'object',
           properties: {},
@@ -209,7 +299,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       content: [
         {
           type: 'text',
-          text: JSON.stringify(component, null, 2),
+          text: JSON.stringify(withExamples(component), null, 2),
         },
       ],
     };
@@ -299,6 +389,10 @@ We also provide gradient scales for backgrounds:
 - \`--success-g2\` / \`--success-g3\`
 - \`--base-g2\` / \`--base-g3\` / \`--base-g6\` / \`--base-g7\`
 
+Each palette also has a contrast text colour, \`--<palette>-c8\` (text on a \`-8\` fill), and \`--light-text\` / \`--dark-text\` are the fixed contrast colours.
+
+Inside a component, the \`color\` input (\`primary\`, \`accent\`, …) maps the chosen palette onto the current-colour scale \`--c-1\` … \`--c-12\`, \`--c-g2\` / \`--c-g3\` and \`--c-c8\`. Read those in custom styles that should follow the component's colour, with a base fallback: \`var(--c-8, var(--base-12))\`.
+
 ## 2. Typography Scale
 Custom typography definitions utilizing \`Inter Tight\`:
 - \`--display-10\` to \`--display-50\` (Large hero titles)
@@ -327,7 +421,17 @@ Used for rounded borders, scaling using \`--shape-scale\` multiplier (default is
 
 ## 5. Global CSS Helper Classes
 - \`.spacer\`: Flex-grow spacer helper (\`flex: 1 0;\`).
-- \`.sh-primary\`, \`.sh-accent\`, \`.sh-warn\`, \`.sh-error\`, \`.sh-success\`: Semantic text color helpers.`,
+- \`.sh-primary\`, \`.sh-accent\`, \`.sh-warn\`, \`.sh-error\`, \`.sh-success\`: Semantic text color helpers.
+
+## 6. Spacing
+- \`--space-1\` … \`--space-8\`: fixed steps (4px … 64px).
+- \`--pad-y-1\` … \`--pad-y-8\` / \`--pad-x-1\` … \`--pad-x-8\`: padding tiers that follow the density knobs \`--pad-y\` / \`--pad-x\` (ShipConfig \`paddingY\` / \`paddingX\`).
+- \`--gap-y-1\` … \`--gap-y-8\` / \`--gap-x-1\` … \`--gap-x-8\`: gap tiers on the same knobs (row gaps / column gaps).
+
+## 7. Full token list
+Generated from \`styles/core/core/variables.scss\`; values are the compiled defaults (palette values shown for the default theme colours).
+
+${globalTokenList(components)}`,
         },
       ],
     };
@@ -342,24 +446,13 @@ Used for rounded borders, scaling using \`--shape-scale\` multiplier (default is
 
 ShipUI minifies all component CSS variables to reduce production bundle size without framework specific parsers.
 Variables follow the structural pattern: \`--[component]-[style]-[state]\`.
-For example, \`--btn-c-h\` represents \`[button]-[color]-[hover]\`.
+For example, \`--btn-o-a\` represents \`[button]-[opacity]-[active]\` and \`--sheet-bg-h\` \`[sheet]-[background]-[hover]\`.
+
+Colours are not per component: buttons, chips, cards and other surfaces read the shared sheet skin (\`--sheet-c\`, \`--sheet-bg\`, \`--sheet-bc\`, \`--sheet-s\`, \`--sheet-ic\`; see the \`sheet-variables\` entry), and form controls read the form-field tokens (\`--ff-*\`). Component prefixes cover sizing, spacing and the parts specific to that component.
 
 ## Component Prefix Identifiers
-- \`btn\` : Button component
-- \`btng\`: Button group
-- \`pb\`  : Progress bar
-- \`pbt\` : Progress bar track
-- \`rs\`  : Range slider
-- \`rst\` : Range slider track
-- \`po\`  : Popover
-- \`radio\`: Radio button
-- \`radiod\`: Radio dot / indicator
-- \`table\`: Data table
-- \`tabs\` : Tabs header/body
-- \`toggle\`: Switch toggle
-- \`togglek\`: Switch toggle knob
-- \`dp\`  : Datepicker / datepicker input
-- \`chip\`: Chip component
+Generated from each component's stylesheet (use get_component_details for its full variable list):
+${componentPrefixList(components)}
 
 ## Style Property Infixes
 - \`bs\` : box-shadow
@@ -392,11 +485,13 @@ For example, \`--btn-c-h\` represents \`[button]-[color]-[hover]\`.
 - \`s\` : selected
 
 ## Example Usage
-To override button styles on hover, override \`--btn-c-h\`:
+To restyle one button's surface and size, override the sheet and button tokens on it:
 \`\`\`css
 .my-custom-button {
-  --btn-c-h: var(--accent-12);
-  --btn-bg-h: var(--accent-3);
+  --sheet-c: var(--accent-12);
+  --sheet-bg: var(--accent-3);
+  --sheet-bg-h: var(--accent-4);
+  --btn-px: var(--pad-x-5);
 }
 \`\`\``,
         },
@@ -544,7 +639,7 @@ server.setRequestHandler(GetPromptRequestSchema, async (request) => {
       throw new Error(`Component ${selector} not found`);
     }
 
-    const example = component.examples[0] || { html: '<!-- No example available -->', ts: '// No example available' };
+    const example = withExamples(component).examples[0] || { html: '<!-- No example available -->', ts: '// No example available' };
 
     return {
       messages: [
