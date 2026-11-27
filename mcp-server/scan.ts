@@ -1,8 +1,10 @@
 import fs from 'fs';
 import path from 'path';
+import * as sass from 'sass';
 import ts from 'typescript';
+import { fileURLToPath } from 'url';
 
-const __dirname = path.dirname(new URL(import.meta.url).pathname);
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootPath = path.join(__dirname, '..');
 const SHIP_UI = path.join(rootPath, 'projects/ship-ui');
 const STYLES_PATH = path.join(SHIP_UI, 'styles/components');
@@ -13,6 +15,8 @@ const SHEET_FILE = path.join(SHIP_UI, 'styles/skins/_sheet.scss');
 
 const DEFAULT_OUTPUT = path.join(SHIP_UI, 'assets/mcp/components.json');
 const LOCAL_OUTPUT = path.join(__dirname, 'components.json');
+/** Example sources, stored once and referenced from components.json by id (a page example is shared by many blocks). */
+const EXAMPLES_FILE_NAME = 'examples.json';
 const DEFAULT_SNIPPETS = path.join(rootPath, '.vscode/ship-ui-components.code-snippets');
 /** The snippets the package publishes (`package.json` "snippets"); always regenerated so a release never ships a stale copy. */
 const PACKAGE_SNIPPETS = path.join(SHIP_UI, 'snippets/ship-ui.code-snippets');
@@ -31,6 +35,32 @@ interface Input {
   defaultValue?: string;
   options?: string[];
   twoWay?: boolean;
+  /** `input.required()` / `model.required()`: the binding must be set. */
+  required?: boolean;
+  /** The input's transform (e.g. `booleanAttribute`), so a plain attribute (`<sh-x disabled>`) is accepted. */
+  transform?: string;
+  /** Accepts a plain string attribute as well as a bound value (a transform, or a write type that includes string). */
+  acceptsAttribute?: boolean;
+  /** When unset, the value falls back to this ShipConfig path (e.g. `button.color`), then to `defaultValue`. */
+  configKey?: string;
+}
+interface Output {
+  name: string;
+  type: string;
+  description?: string;
+  /** Implicit `<model>Change` output of a two-way `model()` input. */
+  twoWayOf?: string;
+}
+/** A docs example; its html/ts live in examples.json under `id`. */
+interface ExampleRef {
+  name: string;
+  id: string;
+}
+interface ExampleSource {
+  name: string;
+  path: string;
+  html: string;
+  ts: string;
 }
 interface ComponentData {
   name: string;
@@ -42,10 +72,10 @@ interface ComponentData {
   description?: string;
   keywords?: string[];
   inputs: Input[];
-  outputs: { name: string; type: string; description?: string }[];
+  outputs: Output[];
   methods: { name: string; parameters: string; returnType: string; description?: string }[];
   cssVariables: { name: string; defaultValue?: string; description?: string }[];
-  examples: { name: string; html: string; ts: string }[];
+  examples: ExampleRef[];
 }
 interface Snippet {
   prefix: string;
@@ -146,12 +176,59 @@ function optionsFor(typeText: string | undefined, known: Record<string, string[]
 
 // --- CSS variables --------------------------------------------------------
 
+const BASE_FONT_PX = 16; // styles/core/helpers/fn/p2r.scss $base-font-size-in-px
+
+/** `p2r(210)` → `13.125rem`, `p2r(4 8)` → `0.25rem 0.5rem`, mirroring the SCSS helper. */
+function p2r(args: string): string {
+  return args
+    .trim()
+    .split(/\s+/)
+    .map((a) => {
+      if (a === 'auto') return a;
+      const n = parseFloat(a);
+      if (Number.isNaN(n)) return a;
+      if (n === 0) return '0';
+      return `${+(n / BASE_FONT_PX).toFixed(4)}rem`;
+    })
+    .join(' ');
+}
+
+/** Resolves what can be resolved statically in a raw SCSS value; `undefined` when it still depends on SCSS state. */
+function resolveScssValue(raw: string): string | undefined {
+  const v = raw
+    .trim()
+    .replace(/#\{\s*p2r\(([^)]*)\)\s*\}/g, (_, a) => p2r(a))
+    .replace(/\bp2r\(([^)]*)\)/g, (_, a) => p2r(a));
+  return /#\{|\$|@/.test(v) ? undefined : v;
+}
+
+/**
+ * CSS custom properties a stylesheet declares, with their first (base) value. The file is compiled with Sass so
+ * helper calls, loops and mixins (`@include pal.emit-all()`) yield the real names and values; mixin-only partials
+ * that emit nothing, or files that fail to compile on their own, fall back to a static scan.
+ */
 function scssVars(file: string): ComponentData['cssVariables'] {
   const out: ComponentData['cssVariables'] = [];
   if (!fs.existsSync(file)) return out;
+  const add = (name: string, value: string | undefined) => {
+    if (!out.some((v) => v.name === name)) out.push({ name, defaultValue: value });
+  };
+  let compiled = '';
+  try {
+    compiled = sass.compile(file, {
+      loadPaths: [path.join(SHIP_UI, 'styles'), SHIP_UI],
+      quietDeps: true,
+      logger: sass.Logger.silent,
+    }).css;
+  } catch {
+    // fall through to the static scan
+  }
+  for (const m of compiled.matchAll(/(--[\w-]+):\s*([^;]+);/g)) add(m[1]!, m[2]!.trim());
+  if (out.length) return out;
   const content = fs.readFileSync(file, 'utf-8');
-  for (const m of content.matchAll(/(--[\w-]+):\s*([^;!]+)/g)) {
-    if (m[1] && !out.some((v) => v.name === m[1])) out.push({ name: m[1], defaultValue: m[2]?.trim() });
+  for (const m of content.matchAll(/(--[\w-]+(?:#\{[^}]+\}[\w-]*)*):\s*([^;!]+)/g)) {
+    if (m[1]!.includes('#{')) continue; // interpolated name (generated in a loop)
+    add(m[1]!, resolveScssValue(m[2]!));
   }
   return out;
 }
@@ -277,7 +354,219 @@ function publicFiles(entryDir: string): string[] {
   return files;
 }
 
+// --- Base classes -----------------------------------------------------------
+
+/** Every .ts file reachable from `start` through relative `from './x'` specifiers. */
+function reachableFiles(start: string): string[] {
+  const seen = new Set<string>();
+  const queue = [start];
+  while (queue.length) {
+    const file = queue.shift()!;
+    if (seen.has(file) || !fs.existsSync(file)) continue;
+    seen.add(file);
+    const src = fs.readFileSync(file, 'utf-8');
+    for (const m of src.matchAll(/\bfrom\s+['"](\.[^'"]+)['"]/g)) {
+      for (const c of [m[1]! + '.ts', path.join(m[1]!, 'index.ts'), m[1]!]) {
+        const abs = path.resolve(path.dirname(file), c);
+        if (fs.existsSync(abs) && abs.endsWith('.ts')) {
+          queue.push(abs);
+          break;
+        }
+      }
+    }
+  }
+  return [...seen];
+}
+
+const sourceFiles = new Map<string, ts.SourceFile>();
+function sourceFile(file: string): ts.SourceFile {
+  let sf = sourceFiles.get(file);
+  if (!sf) {
+    sf = ts.createSourceFile(file, fs.readFileSync(file, 'utf-8'), ts.ScriptTarget.Latest, true);
+    sourceFiles.set(file, sf);
+  }
+  return sf;
+}
+
+/** Candidate files for an import specifier: a relative file, or a `@ship-ui/core[/entry]` public API. */
+function filesForSpecifier(spec: string, fromFile: string): string[] {
+  if (spec.startsWith('.')) {
+    for (const c of [spec + '.ts', path.join(spec, 'index.ts')]) {
+      const abs = path.resolve(path.dirname(fromFile), c);
+      if (fs.existsSync(abs)) return [abs];
+    }
+    return [];
+  }
+  const m = spec.match(/^@ship-ui\/core(?:\/([\w-]+))?$/);
+  if (!m) return [];
+  const entry = m[1] ? path.join(SHIP_UI, m[1]) : path.join(SHIP_UI, 'src');
+  return reachableFiles(path.join(entry, 'public-api.ts'));
+}
+
+/** The class `cls` extends, when it is declared in this library, with the type arguments it is given. */
+function resolveBaseClass(
+  cls: ts.ClassDeclaration,
+  sf: ts.SourceFile,
+  file: string
+): { cls: ts.ClassDeclaration; sf: ts.SourceFile; file: string; typeArgs: Record<string, string> } | undefined {
+  const ext = cls.heritageClauses?.find((h) => h.token === sk.ExtendsKeyword)?.types[0];
+  if (!ext || !ts.isIdentifier(ext.expression)) return undefined;
+  const baseName = ext.expression.text;
+
+  let candidates = [file];
+  for (const stmt of sf.statements) {
+    if (!ts.isImportDeclaration(stmt) || !ts.isStringLiteral(stmt.moduleSpecifier)) continue;
+    const named = stmt.importClause?.namedBindings;
+    if (named && ts.isNamedImports(named) && named.elements.some((e) => e.name.text === baseName)) {
+      candidates = filesForSpecifier(stmt.moduleSpecifier.text, file);
+      break;
+    }
+  }
+  for (const f of candidates) {
+    if (!new RegExp(`class\\s+${baseName}\\b`).test(fs.readFileSync(f, 'utf-8'))) continue;
+    const bsf = sourceFile(f);
+    const bcls = bsf.statements.find((s): s is ts.ClassDeclaration => ts.isClassDeclaration(s) && s.name?.text === baseName);
+    if (!bcls) continue;
+    const typeArgs: Record<string, string> = {};
+    bcls.typeParameters?.forEach((tp, i) => {
+      const given = ext.typeArguments?.[i]?.getText(sf) ?? tp.default?.getText(bsf);
+      if (given) typeArgs[tp.name.text] = given;
+    });
+    return { cls: bcls, sf: bsf, file: f, typeArgs };
+  }
+  return undefined;
+}
+
 // --- Per-class extraction -------------------------------------------------
+
+function aliasOf(member: ts.PropertyDeclaration): string | undefined {
+  const call = member.initializer;
+  if (!call || !ts.isCallExpression(call)) return undefined;
+  for (const a of call.arguments) {
+    if (ts.isObjectLiteralExpression(a)) {
+      const al = litText(metaProp(a, 'alias'));
+      if (al) return al;
+    }
+  }
+  return undefined;
+}
+
+const ATTRIBUTE_TRANSFORMS = /^(booleanAttribute|numberAttribute)$/;
+
+/** Appends the public inputs, outputs and methods declared directly on `cls`. */
+function collectMembers(
+  cls: ts.ClassDeclaration,
+  sf: ts.SourceFile,
+  className: string,
+  known: Record<string, string[]>,
+  excludedHandlers: Set<string>,
+  typeArgs: Record<string, string>,
+  inputs: Input[],
+  outputs: Output[],
+  methods: ComponentData['methods']
+) {
+  // Substitute a generic base's type parameters (ShipSelectionGroup<T> extended as <string>).
+  const subst = (t: string) =>
+    Object.entries(typeArgs).reduce((acc, [k, v]) => acc.replace(new RegExp(`\\b${k}\\b`, 'g'), v), t);
+
+  for (const member of cls.members) {
+    if (hasModifier(member, [sk.PrivateKeyword, sk.ProtectedKeyword])) continue;
+    if (member.name && ts.isPrivateIdentifier(member.name)) continue;
+
+    // Signal input / model / output
+    if (ts.isPropertyDeclaration(member) && member.initializer && ts.isCallExpression(member.initializer)) {
+      const call = member.initializer;
+      const callee = call.expression.getText(sf); // 'input', 'input.required', 'model', 'output', ...
+      const memberName = member.name.getText(sf);
+      const isInput = callee === 'input' || callee === 'input.required';
+      const isModel = callee === 'model' || callee === 'model.required';
+      const isOutput = callee === 'output';
+      const required = callee.endsWith('.required');
+
+      if (isInput || isModel || isOutput) {
+        const typeArg = call.typeArguments?.[0] ? subst(call.typeArguments[0].getText(sf)) : undefined;
+        const writeType = call.typeArguments?.[1] ? subst(call.typeArguments[1].getText(sf)) : undefined;
+        const alias = aliasOf(member);
+        let transform: string | undefined;
+        for (const a of call.arguments) {
+          if (ts.isObjectLiteralExpression(a)) transform = metaProp(a, 'transform')?.getText(sf) ?? transform;
+        }
+        const publicName = alias ?? memberName;
+        if (isOutput) {
+          outputs.push({ name: publicName, type: typeArg ?? 'void', description: jsdoc(member) });
+          continue;
+        }
+        // default: first arg unless it's the (only) options object of a required signal
+        let defaultValue: string | undefined;
+        const first = call.arguments[0];
+        if (first && !(required && ts.isObjectLiteralExpression(first))) {
+          defaultValue = first.getText(sf);
+        }
+        const type = typeArg ?? inferType(first);
+        const acceptsAttribute =
+          (transform !== undefined && ATTRIBUTE_TRANSFORMS.test(transform)) || /\bstring\b/.test(writeType ?? '');
+        inputs.push({
+          name: publicName,
+          type,
+          description: jsdoc(member),
+          defaultValue,
+          options: optionsFor(typeArg, known),
+          twoWay: isModel || undefined,
+          required: required || undefined,
+          transform,
+          acceptsAttribute: acceptsAttribute || undefined,
+        });
+        if (isModel) {
+          outputs.push({
+            name: `${publicName}Change`,
+            type,
+            description: `Emits the new \`${publicName}\` value (the change half of \`[(${publicName})]\`).`,
+            twoWayOf: publicName,
+          });
+        }
+        continue;
+      }
+    }
+
+    // Traditional @Input()/@Output()
+    if (ts.isPropertyDeclaration(member) || ts.isGetAccessor(member) || ts.isSetAccessor(member)) {
+      if (hasDecorator(member, ['Input'])) {
+        const type = member.type ? subst(member.type.getText(sf)) : 'any';
+        inputs.push({
+          name: member.name.getText(sf),
+          type,
+          description: jsdoc(member),
+          options: optionsFor(type, known),
+        });
+        continue;
+      }
+      if (hasDecorator(member, ['Output'])) {
+        outputs.push({ name: member.name.getText(sf), type: 'any', description: jsdoc(member) });
+        continue;
+      }
+    }
+
+    // Public methods (consumer-facing only)
+    if (ts.isMethodDeclaration(member)) {
+      if (hasModifier(member, [sk.AbstractKeyword])) continue;
+      const mName = member.name.getText(sf);
+      if (LIFECYCLE.has(mName) || CVA.has(mName)) continue;
+      if (INTERNAL_METHODS[className]?.has(mName)) continue;
+      if (hasDecorator(member, ['HostListener'])) continue;
+      if (excludedHandlers.has(mName)) continue;
+      // DOM event handlers / canvas-render helpers are internal wiring, not API.
+      const firstParamType = member.parameters[0]?.type?.getText(sf) ?? '';
+      if (/Event|Touch|CanvasRenderingContext2D/.test(firstParamType)) continue;
+      const params = member.parameters.map((p) => subst(p.getText(sf))).join(', ');
+      methods.push({
+        name: mName,
+        parameters: params,
+        returnType: member.type ? subst(member.type.getText(sf)) : 'void',
+        description: jsdoc(member),
+      });
+    }
+  }
+}
 
 function extractClass(
   cls: ts.ClassDeclaration,
@@ -324,90 +613,47 @@ function extractClass(
   const inputs: Input[] = [];
   const outputs: ComponentData['outputs'] = [];
   const methods: ComponentData['methods'] = [];
+  collectMembers(cls, sf, name, known, excludedHandlers, {}, inputs, outputs, methods);
 
-  for (const member of cls.members) {
-    // Signal input / model / output
-    if (ts.isPropertyDeclaration(member) && member.initializer && ts.isCallExpression(member.initializer)) {
-      const call = member.initializer;
-      const callee = call.expression.getText(sf); // 'input', 'input.required', 'model', 'output', ...
-      const memberName = member.name.getText(sf);
-      const isInput = callee === 'input' || callee === 'input.required';
-      const isModel = callee === 'model' || callee === 'model.required';
-      const isOutput = callee === 'output';
-      const required = callee.endsWith('.required');
+  // Members inherited from base classes (e.g. ShipTabs extends ShipSelectionGroup<string> → `value`, `closable`).
+  // The subclass wins on a name clash, so its own members are collected first and dedupe keeps the first.
+  let current: { cls: ts.ClassDeclaration; sf: ts.SourceFile; file: string } = { cls, sf, file: filePath };
+  for (let depth = 0; depth < 5; depth++) {
+    const base = resolveBaseClass(current.cls, current.sf, current.file);
+    if (!base) break;
+    const baseMeta = decoratorCall(base.cls, ['Component', 'Directive']);
+    const baseMetaObj =
+      baseMeta?.arguments[0] && ts.isObjectLiteralExpression(baseMeta.arguments[0]) ? baseMeta.arguments[0] : undefined;
+    const baseExcluded = hostHandlers(metaProp(baseMetaObj, 'host'));
+    for (const h of excludedHandlers) baseExcluded.add(h);
+    collectMembers(base.cls, base.sf, base.cls.name?.text ?? '', known, baseExcluded, base.typeArgs, inputs, outputs, methods);
+    current = base;
+  }
 
-      if (isInput || isModel || isOutput) {
-        const typeArg = call.typeArguments?.[0]?.getText(sf);
-        // find alias in any object-literal arg
-        let alias: string | undefined;
-        for (const a of call.arguments) {
-          if (ts.isObjectLiteralExpression(a)) {
-            const al = litText(metaProp(a, 'alias'));
-            if (al) alias = al;
-          }
-        }
-        if (isOutput) {
-          outputs.push({ name: alias ?? memberName, type: typeArg ?? 'void', description: jsdoc(member) });
-          continue;
-        }
-        // default: first arg unless it's the (only) options object of a required signal
-        let defaultValue: string | undefined;
-        const first = call.arguments[0];
-        if (first && !(required && ts.isObjectLiteralExpression(first))) {
-          defaultValue = first.getText(sf);
-        }
-        const type = typeArg ?? inferType(first);
-        inputs.push({
-          name: alias ?? memberName,
-          type,
-          description: jsdoc(member),
-          defaultValue,
-          options: optionsFor(typeArg, known),
-          twoWay: isModel || undefined,
-        });
-        continue;
-      }
-    }
-
-    // Traditional @Input()/@Output()
-    if ((ts.isPropertyDeclaration(member) || ts.isGetAccessor(member) || ts.isSetAccessor(member))) {
-      if (hasDecorator(member, ['Input'])) {
-        const type = member.type?.getText(sf) ?? 'any';
-        inputs.push({
-          name: member.name.getText(sf),
-          type,
-          description: jsdoc(member),
-          options: optionsFor(type, known),
-        });
-        continue;
-      }
-      if (hasDecorator(member, ['Output'])) {
-        outputs.push({ name: member.name.getText(sf), type: 'any', description: jsdoc(member) });
-        continue;
-      }
-    }
-
-    // Public methods (consumer-facing only)
-    if (ts.isMethodDeclaration(member)) {
-      if (ts.isPrivateIdentifier(member.name)) continue;
-      if (hasModifier(member, [sk.PrivateKeyword, sk.ProtectedKeyword])) continue;
-      const mName = member.name.getText(sf);
-      if (LIFECYCLE.has(mName) || CVA.has(mName)) continue;
-      if (INTERNAL_METHODS[name]?.has(mName)) continue;
-      if (hasDecorator(member, ['HostListener'])) continue;
-      if (excludedHandlers.has(mName)) continue;
-      // DOM event handlers / canvas-render helpers are internal wiring, not API.
-      const firstParamType = member.parameters[0]?.type?.getText(sf) ?? '';
-      if (/Event|Touch|CanvasRenderingContext2D/.test(firstParamType)) continue;
-      const params = member.parameters.map((p) => p.getText(sf)).join(', ');
-      methods.push({
-        name: mName,
-        parameters: params,
-        returnType: member.type?.getText(sf) ?? 'void',
-        description: jsdoc(member),
-      });
+  // ShipConfig fallbacks: `shipComponentClasses('button', { color: this.color })` and
+  // `this.color() ?? this.#config?.avatar?.color` both make the input default to a ShipConfig value.
+  const memberToInput = new Map<string, Input>();
+  for (const m of cls.members) {
+    if (!ts.isPropertyDeclaration(m)) continue;
+    const memberName = m.name.getText(sf);
+    const inp = inputs.find((i) => i.name === memberName || i.name === aliasOf(m));
+    if (inp) memberToInput.set(memberName, inp);
+  }
+  for (const inp of inputs) if (!memberToInput.has(inp.name)) memberToInput.set(inp.name, inp);
+  const clsText = cls.getText(sf);
+  for (const m of clsText.matchAll(/shipComponentClasses\(\s*['"](\w+)['"]\s*,\s*\{([\s\S]*?)\}\s*\)/g)) {
+    for (const p of m[2]!.matchAll(/(\w+)\s*:\s*this\.(\w+)/g)) {
+      const inp = memberToInput.get(p[2]!);
+      if (inp && !inp.configKey) inp.configKey = `${m[1]}.${p[1]}`;
     }
   }
+  for (const m of clsText.matchAll(
+    /this\.(\w+)\(\)\s*(?:\?\?|\|\|)\s*\(?\s*this\.#?\w*[cC]onfig\??\.(\w+)\??\.(\w+)/g
+  )) {
+    const inp = memberToInput.get(m[1]!);
+    if (inp && !inp.configKey) inp.configKey = `${m[2]}.${m[3]}`;
+  }
+
 
   // Dedupe by name, preferring a variant that carries a description. Overloaded
   // methods appear multiple times (signatures + implementation) and the JSDoc
@@ -472,6 +718,76 @@ function computeEntryHasPrimary(entryDir: string, base: string): boolean {
   });
 }
 
+/** Example sources by id (`<docs dir>/<example dir>`), written to examples.json. */
+const exampleSources = new Map<string, ExampleSource>();
+
+/** The docs examples of a page, registered once in `exampleSources`; sorted so the output is stable. */
+function docsExamples(docsDir: string): { ref: ExampleRef; html: string }[] {
+  const exDir = path.join(docsDir, 'examples');
+  if (!fs.existsSync(exDir)) return [];
+  const out: { ref: ExampleRef; html: string }[] = [];
+  for (const eDir of fs.readdirSync(exDir).sort()) {
+    const eDirPath = path.join(exDir, eDir);
+    if (!fs.statSync(eDirPath).isDirectory()) continue;
+    const eFiles = fs.readdirSync(eDirPath).sort();
+    const html = eFiles.find((f) => f.endsWith('.html'));
+    const tsf = eFiles.find((f) => f.endsWith('.ts') && !f.endsWith('.spec.ts'));
+    if (!html || !tsf) continue;
+    const id = `${path.basename(docsDir)}/${eDir}`;
+    const htmlText = fs.readFileSync(path.join(eDirPath, html), 'utf-8');
+    if (!exampleSources.has(id)) {
+      exampleSources.set(id, {
+        name: eDir,
+        path: path.relative(rootPath, eDirPath),
+        html: htmlText,
+        ts: fs.readFileSync(path.join(eDirPath, tsf), 'utf-8'),
+      });
+    }
+    out.push({ ref: { name: eDir, id }, html: htmlText });
+  }
+  return out;
+}
+
+/** `<app-property-viewer>` docs prose → markdown. */
+function propertyViewerMarkdown(html: string): string | undefined {
+  const m = html.match(/<app-property-viewer>([\s\S]*?)<\/app-property-viewer>/);
+  if (!m?.[1]) return undefined;
+  return m[1]
+    .replace(/<section>/g, '')
+    .replace(/<\/section>/g, '\n\n')
+    .replace(/<h4>(.*?)<\/h4>/g, '### $1\n')
+    .replace(/<p>/g, '')
+    .replace(/<\/p>/g, '\n')
+    .replace(/<code>(.*?)<\/code>/g, '`$1`')
+    .replace(/<b>(.*?)<\/b>/g, '**$1**')
+    .replace(/<li>(.*?)<\/li>/g, '- $1')
+    .replace(/<ul>/g, '')
+    .replace(/<\/ul>/g, '\n')
+    .replace(/<br\s*\/?>/g, '\n')
+    .split('\n')
+    .map((l) => l.trim())
+    .filter((l, i, arr) => l !== '' || (i > 0 && arr[i - 1] !== ''))
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+/**
+ * The page html files of a docs directory, best source first. Docs pages are split into tabs: `<dir>.html` is the
+ * shell that carries `@keywords`, `<dir>-overview.html` the property-viewer prose, and the other tabs follow.
+ * Example tabs and stale `*.component.html` leftovers come last so they never shadow the live pages.
+ */
+function docsPages(docsDir: string): string[] {
+  const dir = path.basename(docsDir);
+  const rank = (f: string) =>
+    f === `${dir}-overview.html` ? 0 : f === `${dir}.html` ? 1 : f.endsWith('.component.html') ? 4 : f.includes('example') ? 3 : 2;
+  return fs
+    .readdirSync(docsDir)
+    .filter((f) => f.endsWith('.html'))
+    .sort((a, b) => rank(a) - rank(b) || a.localeCompare(b))
+    .map((f) => path.join(docsDir, f));
+}
+
 function attachDocs(comp: ComponentData, entryDir: string) {
   const base = path.basename(entryDir).replace(/^ship-/, '');
   const normalized = comp.selector
@@ -479,15 +795,7 @@ function attachDocs(comp: ComponentData, entryDir: string) {
     .replace(/^sh-?/i, '')
     .replace(/([a-z0-9])([A-Z])/g, '$1-$2')
     .toLowerCase();
-  const terms = [base + 's', base];
-  let docsDir = '';
-  for (const t of terms) {
-    const p = path.join(EXAMPLES_PATH, t);
-    if (fs.existsSync(p)) {
-      docsDir = p;
-      break;
-    }
-  }
+  const docsDir = [base + 's', base].map((t) => path.join(EXAMPLES_PATH, t)).find((p) => fs.existsSync(p));
   if (!docsDir) return;
 
   // Only the entry's primary element gets the docs page. Entries without one
@@ -495,69 +803,21 @@ function attachDocs(comp: ComponentData, entryDir: string) {
   if (normalized !== base && normalized !== base + 's') {
     if (!comp.selector.startsWith('sh-') || entryHasPrimary(entryDir, base)) return;
     const uses = new RegExp(`<${comp.selector}[\\s>]`);
-    const exDir = path.join(docsDir, 'examples');
-    if (!fs.existsSync(exDir)) return;
-    for (const eDir of fs.readdirSync(exDir)) {
-      const eDirPath = path.join(exDir, eDir);
-      if (!fs.statSync(eDirPath).isDirectory()) continue;
-      const eFiles = fs.readdirSync(eDirPath);
-      const html = eFiles.find((f) => f.endsWith('.html'));
-      const tsf = eFiles.find((f) => f.endsWith('.ts'));
-      if (!html || !tsf) continue;
-      const htmlText = fs.readFileSync(path.join(eDirPath, html), 'utf-8');
-      if (uses.test(htmlText)) {
-        comp.examples.push({ name: eDir, html: htmlText, ts: fs.readFileSync(path.join(eDirPath, tsf), 'utf-8') });
-      }
-    }
+    for (const ex of docsExamples(docsDir)) if (uses.test(ex.html)) comp.examples.push(ex.ref);
     return;
   }
 
-  const docFiles = fs.readdirSync(docsDir);
-  const mainHtml = docFiles.find((f) => f.endsWith('.html') && !f.includes('example'));
-  if (mainHtml) {
-    const docContent = fs.readFileSync(path.join(docsDir, mainHtml), 'utf-8');
-    const m = docContent.match(/<app-property-viewer>([\s\S]*?)<\/app-property-viewer>/);
-    if (m?.[1]) {
-      comp.description = m[1]
-        .replace(/<section>/g, '')
-        .replace(/<\/section>/g, '\n\n')
-        .replace(/<h4>(.*?)<\/h4>/g, '### $1\n')
-        .replace(/<p>/g, '')
-        .replace(/<\/p>/g, '\n')
-        .replace(/<code>(.*?)<\/code>/g, '`$1`')
-        .replace(/<b>(.*?)<\/b>/g, '**$1**')
-        .replace(/<li>(.*?)<\/li>/g, '- $1')
-        .replace(/<ul>/g, '')
-        .replace(/<\/ul>/g, '\n')
-        .replace(/<br\s*\/?>/g, '\n')
-        .split('\n')
-        .map((l) => l.trim())
-        .filter((l, i, arr) => l !== '' || (i > 0 && arr[i - 1] !== ''))
-        .join('\n')
-        .replace(/\n{3,}/g, '\n\n')
-        .trim();
-    }
-    const kw = docContent.match(/<!--\s*@keywords:?\s*(.*?)\s*-->/i);
-    if (kw?.[1]) comp.keywords = kw[1].split(',').map((k) => k.trim()).filter(Boolean);
+  const pages = docsPages(docsDir).map((f) => fs.readFileSync(f, 'utf-8'));
+  const description = pages.map(propertyViewerMarkdown).find(Boolean);
+  if (description) comp.description = description;
+  const keywords = new Set<string>();
+  for (const page of pages) {
+    const kw = page.match(/<!--\s*@keywords:?\s*(.*?)\s*-->/i);
+    for (const k of kw?.[1]?.split(',') ?? []) if (k.trim()) keywords.add(k.trim());
   }
+  if (keywords.size) comp.keywords = [...keywords];
 
-  const exDir = path.join(docsDir, 'examples');
-  if (fs.existsSync(exDir)) {
-    for (const eDir of fs.readdirSync(exDir)) {
-      const eDirPath = path.join(exDir, eDir);
-      if (!fs.statSync(eDirPath).isDirectory()) continue;
-      const eFiles = fs.readdirSync(eDirPath);
-      const html = eFiles.find((f) => f.endsWith('.html'));
-      const tsf = eFiles.find((f) => f.endsWith('.ts'));
-      if (html && tsf) {
-        comp.examples.push({
-          name: eDir,
-          html: fs.readFileSync(path.join(eDirPath, html), 'utf-8'),
-          ts: fs.readFileSync(path.join(eDirPath, tsf), 'utf-8'),
-        });
-      }
-    }
-  }
+  for (const ex of docsExamples(docsDir)) comp.examples.push(ex.ref);
 }
 
 // --- Snippets -------------------------------------------------------------
@@ -648,8 +908,11 @@ function scan() {
     examples: [],
   });
 
-  fs.writeFileSync(OUTPUT_FILE, JSON.stringify(components, null, 2));
-  if (OUTPUT_FILE !== LOCAL_OUTPUT) fs.writeFileSync(LOCAL_OUTPUT, JSON.stringify(components, null, 2));
+  const examples = Object.fromEntries([...exampleSources].sort(([a], [b]) => a.localeCompare(b)));
+  for (const out of new Set([OUTPUT_FILE, LOCAL_OUTPUT])) {
+    fs.writeFileSync(out, JSON.stringify(components, null, 2));
+    fs.writeFileSync(path.join(path.dirname(out), EXAMPLES_FILE_NAME), JSON.stringify(examples, null, 2));
+  }
   fs.writeFileSync(SNIPPETS_FILE, JSON.stringify(snippets, null, 2));
   if (SNIPPETS_FILE !== PACKAGE_SNIPPETS) fs.writeFileSync(PACKAGE_SNIPPETS, JSON.stringify(snippets, null, 2));
   console.log(`Scanned ${components.length} components (${entryDirs.length} entry points).`);
