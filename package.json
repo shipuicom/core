@@ -44,6 +44,7 @@
     "mcp:start": "cd mcp-server && bun run index.ts",
     "test:editor": "ng test ship-ui --watch=false --include='**/ship-editor/**/*.spec.ts'",
     "test:e2e:editor": "playwright test -c scripts/editor-e2e/playwright.config.ts",
+    "test:e2e:tooltip": "playwright test -c scripts/tooltip-e2e/playwright.config.ts",
     "bench:video": "bun projects/ship-ui/ship-video/benchmarks/run.ts",
     "bench:code": "esbuild projects/ship-ui/ship-code/benchmarks/run.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/ship-code-bench.mjs && node --expose-gc node_modules/.cache/ship-code-bench.mjs",
     "lint:structure": "bun scripts/lint-structure.ts",
