@@ -54,6 +54,8 @@ Thumbs.db
 /projects/ship-ui/bin/ship-styles.mjs
 /projects/ship-ui/bin/mcp/index.js
 /projects/ship-ui/assets/mcp/components.json
+/projects/ship-ui/assets/mcp/examples.json
+/projects/ship-ui/assets/mcp/ship-config.json
 /projects/ship-ui/snippets/ship-ui.code-snippets
 /mcp-server/components.json
 /projects/ship-ui/README.md

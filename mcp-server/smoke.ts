@@ -1,0 +1,181 @@
+/**
+ * Smoke test for the bundled MCP server: starts the built binary under node, speaks JSON-RPC over stdio and
+ * checks that it actually serves component data, plus a few invariants of the generated metadata.
+ *
+ *   bun mcp-server/smoke.ts [path/to/bin/mcp/index.js]
+ *
+ * Defaults to the in-repo build (projects/ship-ui/bin/mcp/index.js); CI also runs it against dist/ship-ui so the
+ * published package layout (bin/mcp → assets/mcp) is exercised.
+ */
+import { spawn } from 'child_process';
+import path from 'path';
+import { fileURLToPath } from 'url';
+
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const bin = path.resolve(process.argv[2] ?? path.join(root, 'projects/ship-ui/bin/mcp/index.js'));
+
+const child = spawn('node', [bin], { stdio: ['pipe', 'pipe', 'pipe'] });
+let stderr = '';
+child.stderr.on('data', (d) => (stderr += d));
+
+const pending = new Map<number, (msg: any) => void>();
+let buf = '';
+child.stdout.on('data', (d) => {
+  buf += d;
+  let nl;
+  while ((nl = buf.indexOf('\n')) >= 0) {
+    const line = buf.slice(0, nl).trim();
+    buf = buf.slice(nl + 1);
+    if (!line) continue;
+    const msg = JSON.parse(line);
+    pending.get(msg.id)?.(msg);
+    pending.delete(msg.id);
+  }
+});
+
+let nextId = 1;
+function rpc(method: string, params: unknown): Promise<any> {
+  const id = nextId++;
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`${method} timed out\n${stderr}`)), 10_000);
+    pending.set(id, (msg) => {
+      clearTimeout(timer);
+      msg.error ? reject(new Error(`${method}: ${msg.error.message}`)) : resolve(msg.result);
+    });
+    child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n');
+  });
+}
+async function tool(name: string, args: Record<string, unknown> = {}) {
+  const res = await rpc('tools/call', { name, arguments: args });
+  const text: string = res.content?.[0]?.text ?? '';
+  if (res.isError) throw new Error(`${name}: ${text}`);
+  return text;
+}
+
+const failures: string[] = [];
+function check(ok: unknown, label: string) {
+  console.log(`${ok ? 'ok  ' : 'FAIL'} ${label}`);
+  if (!ok) failures.push(label);
+}
+
+try {
+  await rpc('initialize', {
+    protocolVersion: '2024-11-05',
+    capabilities: {},
+    clientInfo: { name: 'ship-mcp-smoke', version: '1' },
+  });
+
+  const firstHit: Record<string, string> = {
+    button: '[shButton]',
+    'date picker': 'sh-datepicker',
+    toast: 'sh-alert',
+    autocomplete: 'sh-select',
+    sidebar: 'sh-sidenav',
+    dropdown: 'sh-select',
+    modal: 'sh-dialog',
+    datepiker: 'sh-datepicker', // typo
+    checkbox: 'sh-checkbox',
+    switch: 'sh-toggle',
+  };
+  for (const [query, expected] of Object.entries(firstHit)) {
+    const hits = JSON.parse(await tool('search_components', { query }));
+    check(hits[0]?.selector === expected, `search "${query}" ranks ${expected} first (got ${hits[0]?.selector ?? 'nothing'})`);
+  }
+  const limited = JSON.parse(await tool('search_components', { query: 'video', limit: 3 }));
+  check(limited.length === 3 && limited[0].matchedOn?.length, 'search honours limit and reports matchedOn');
+
+  for (const form of ['shButton', '[shButton]', 'button', 'ShipButton']) {
+    const c = JSON.parse(await tool('get_component_details', { selector: form, sections: ['api'] }));
+    check(c.selector === '[shButton]', `get_component_details resolves "${form}"`);
+  }
+  for (const form of ['select', 'ShipSelect', 'sh-select']) {
+    const c = JSON.parse(await tool('get_component_details', { selector: form, sections: ['api'] }));
+    check(c.selector === 'sh-select', `get_component_details resolves "${form}"`);
+  }
+
+  const select = JSON.parse(await tool('get_component_details', { selector: 'sh-select' }));
+  check(select.description && !select.description.includes('\n') && !select.description.startsWith('#'), 'sh-select description is one line');
+  check(select.usage?.includes('Options'), 'sh-select carries the docs usage notes');
+  check(select.keywords?.length, 'sh-select has keywords');
+  check(select.examples?.length && select.examples.every((e: unknown) => typeof e === 'string'), 'sh-select lists example names');
+  for (const s of ['sh-table', 'sh-select']) {
+    const bytes = (await tool('get_component_details', { selector: s })).length;
+    check(bytes < 20_000, `${s} details stay small (${bytes} bytes)`);
+  }
+  for (const s of ['sh-checkbox', 'sh-radio', 'sh-bl-hero', 'sh-lo-page']) {
+    const c = JSON.parse(await tool('get_component_details', { selector: s, sections: ['usage'] }));
+    check(c.keywords?.length, `${s} has docs keywords`);
+  }
+
+  const tabs = JSON.parse(await tool('get_component_details', { selector: 'sh-tabs' }));
+  check(
+    tabs.inputs.some((i: any) => i.name === 'value' && i.twoWay),
+    'sh-tabs inherits the `value` model from ShipSelectionGroup'
+  );
+  check(tabs.outputs.some((o: any) => o.name === 'valueChange'), 'sh-tabs lists the implicit valueChange output');
+
+  const button = JSON.parse(await tool('get_component_details', { selector: '[shButton]' }));
+  check(
+    button.inputs.some((i: any) => i.name === 'color' && i.configKey === 'button.color'),
+    '[shButton] color default is read from ShipConfig (button.color)'
+  );
+  check(
+    !button.cssVariables.some((v: any) => /#\{/.test(v.defaultValue ?? '')),
+    '[shButton] CSS variable defaults contain no raw SCSS interpolation'
+  );
+
+  const hero = JSON.parse(await tool('get_component_examples', { selector: 'sh-bl-hero' }));
+  check(hero.some((e: any) => e.html && e.ts), 'get_component_examples returns sh-bl-hero source');
+  const one = JSON.parse(await tool('get_component_examples', { selector: 'sh-select', name: select.examples[0] }));
+  check(one.name === select.examples[0] && one.html, 'get_component_examples returns one example by name');
+
+  const list = await tool('list_components');
+  check(/## @ship-ui\/core\/ship-block/.test(list) && list.includes('`sh-select`'), 'list_components groups by package');
+
+  const vars = JSON.parse(await tool('search_css_variables', { component: 'select' }));
+  check(vars.results.some((v: any) => v.name === '--select-miw' && v.defaultValue === '13.125rem'), 'search_css_variables lists sh-select vars with resolved defaults');
+  const hover = JSON.parse(await tool('search_css_variables', { query: 'bg-h', component: 'sheet' }));
+  check(hover.results.some((v: any) => v.name === '--sheet-bg-h'), 'search_css_variables matches by name');
+
+  const config = JSON.parse(await tool('get_ship_config', { key: 'button' }));
+  check(
+    config.keys[0]?.usedBy?.some((u: any) => u.selector === '[shButton]' && u.input === 'color') && config.interfaces.ShipComponentConfig,
+    'get_ship_config maps button to [shButton] inputs'
+  );
+
+  const migration = await tool('get_migration_guide', { fromVersion: '0.26.5' });
+  check(migration.includes('v0.27.0') && !migration.includes('v0.26.0'), 'get_migration_guide filters by fromVersion');
+
+  const init = await rpc('initialize', { protocolVersion: '2024-11-05', capabilities: {}, clientInfo: { name: 'smoke', version: '1' } });
+  check(/^\d+\.\d+\.\d+/.test(init.serverInfo?.version) && init.serverInfo.version !== '1.0.0', `server version comes from package.json (${init.serverInfo?.version})`);
+
+  // Every concrete variable a guide names must exist in the scanned stylesheets (ranges like `--c-1` … are expanded
+  // by the scan, wildcard prefixes like `--btn-*` and placeholders like `--<palette>-c8` are skipped).
+  const resources = await rpc('resources/list', {});
+  const known = new Set<string>();
+  for (const r of resources.resources) {
+    const c = JSON.parse((await rpc('resources/read', { uri: r.uri })).contents[0].text);
+    for (const v of c.cssVariables) known.add(v.name);
+  }
+  for (let i = 1; i <= 12; i++) known.add(`--c-${i}`);
+  for (const v of ['--c-g2', '--c-g3', '--c-c8']) known.add(v); // set per colour class at runtime
+  for (const guide of ['get_design_tokens', 'get_css_variable_abbreviations']) {
+    const text = await tool(guide);
+    const named = [...new Set([...text.matchAll(/--[a-z][\w-]*[\w]/gi)].filter((m) => text[m.index! + m[0].length] !== '-').map((m) => m[0]))].filter(
+      (n) => !text.includes(`${n}-*`) && !text.includes(`${n}-<`) && !/^--\[/.test(n)
+    );
+    const missing = named.filter((n) => !known.has(n));
+    check(!missing.length, `${guide} names only existing variables${missing.length ? ` (missing: ${missing.join(', ')})` : ''}`);
+  }
+} catch (e) {
+  failures.push(String(e));
+  console.error(e);
+} finally {
+  child.kill();
+}
+
+if (failures.length) {
+  console.error(`\n${failures.length} smoke check(s) failed for ${bin}`);
+  process.exit(1);
+}
+console.log(`\nMCP smoke test passed for ${bin}`);

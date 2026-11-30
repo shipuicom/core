@@ -71,6 +71,11 @@ jobs:
         if: env.changed == 'true' && github.ref == 'refs/heads/main'
         run: bun run build:prod
 
+      # Exercise the package layout as published: bin/mcp/index.js must find assets/mcp/components.json.
+      - name: Smoke test the packaged MCP server
+        if: env.changed == 'true' && github.ref == 'refs/heads/main'
+        run: bun mcp-server/smoke.ts dist/ship-ui/bin/mcp/index.js
+
       - name: Publish (version not on npm yet)
         if: env.changed == 'true' && github.ref == 'refs/heads/main'
         working-directory: ./dist/ship-ui

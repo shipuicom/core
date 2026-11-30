@@ -1,0 +1,45 @@
+name: MCP CI
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'mcp-server/**'
+      - 'projects/ship-ui/**'
+      - 'projects/design-system/src/app/ship/**'
+      - '.github/workflows/mcp-ci.yml'
+  pull_request:
+    paths:
+      - 'mcp-server/**'
+      - 'projects/ship-ui/**'
+      - 'projects/design-system/src/app/ship/**'
+      - '.github/workflows/mcp-ci.yml'
+
+concurrency:
+  group: mcp-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    name: MCP scan + smoke test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Install Dependencies
+        run: bun install --frozen-lockfile
+
+      # Scans the library + docs and bundles bin/mcp/index.js, then starts it under node and queries it.
+      - name: Generate metadata and bundle the server
+        run: bun run mcp:prep
+
+      - name: Smoke test the bundled server
+        run: bun run mcp:smoke
