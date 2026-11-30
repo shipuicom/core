@@ -20,7 +20,7 @@ import { Highlight } from '../previewer/highlight/highlight';
 export default class GettingStarted {
   #window = inject(WINDOW);
 
-  activeMcpTab = signal('cursor');
+  activeMcpTab = signal('all');
 
   ASSETS_CONFIG = `"assets": [ 
   "src/assets",
@@ -77,11 +77,17 @@ export class ExampleComponent {}`;
 Type: command
 Command: npx -y -p @ship-ui/core ship-mcp`;
 
-  VSCODE_CONFIG = `Using an extension like Cline, Kilo code or Roo Code:
-1. Open MCP Settings in the extension.
-2. Add a new command server:
-   Command: npx
-   Args: -y -p @ship-ui/core ship-mcp`;
+  AI_INIT = `npx -y -p @ship-ui/core ship-ai init`;
+
+  VSCODE_CONFIG = `{
+  "servers": {
+    "ship-ui": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["-y", "-p", "@ship-ui/core", "ship-mcp"]
+    }
+  }
+}`;
 
   CLAUDE_CODE_CONFIG = `# One-off, for the current user:
 claude mcp add ship-ui -- npx -y -p @ship-ui/core ship-mcp

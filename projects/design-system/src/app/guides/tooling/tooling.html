@@ -1,18 +1,43 @@
 <h1>Developer tools</h1>
-<!-- @keywords: mcp, model context protocol, ai, cursor, claude, antigravity, snippets, vscode, cli, ship-fg, ship-styles, ship-migrate, ship-mcp, icon font -->
+<!-- @keywords: mcp, model context protocol, ai, agents, cursor, claude, claude code, codex, copilot, antigravity, agents.md, validate, lint, ship-lint, ship-ai, snippets, vscode, cli, ship-fg, ship-styles, ship-migrate, ship-mcp, icon font -->
 <p class="lead">
-  The package ships an MCP server so AI agents know the components, editor snippets for every component, and four
-  command-line tools.
+  The package ships an MCP server so AI agents know the components, a checker for the templates they write, editor
+  snippets for every component, and command-line tools.
 </p>
 
 <app-property-viewer>
   <section>
+    <h4>AI agents in one command</h4>
+    <p>
+      <code>ship-ai init</code> registers the ShipUI MCP server for Claude Code, Cursor and VS Code, and writes short
+      ShipUI rules to <code>AGENTS.md</code> (read by Codex, Copilot, Cursor and others), <code>CLAUDE.md</code> and a
+      Cursor rule. Existing files are merged, and running it again only updates the ShipUI parts.
+    </p>
+    <app-highlight lang="shell" [content]="AI_INIT" />
+    <table class="token-table">
+      <thead>
+        <tr><th>Target</th><th>Files</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>claude</code></td><td><code>.mcp.json</code>, <code>CLAUDE.md</code> (imports <code>AGENTS.md</code>)</td></tr>
+        <tr><td><code>cursor</code></td><td><code>.cursor/mcp.json</code>, <code>.cursor/rules/ship-ui.mdc</code></td></tr>
+        <tr><td><code>vscode</code></td><td><code>.vscode/mcp.json</code></td></tr>
+        <tr><td><code>agents</code></td><td><code>AGENTS.md</code></td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
     <h4>MCP server</h4>
     <p>
-      The Model Context Protocol server gives AI agents the component list, their inputs, outputs and tokens, so they
-      write ShipUI correctly instead of guessing. It runs from the package with one command:
+      The Model Context Protocol server gives AI agents every component with its import, inputs, outputs, slots, CSS
+      variables and docs examples, so they write ShipUI correctly instead of guessing. Every tool only reads the data
+      bundled with your installed version. To add it by hand, run it with:
     </p>
     <app-highlight lang="shell" [content]="MCP_COMMAND" />
+
+    <h5>Claude Code</h5>
+    <app-highlight lang="shell" [content]="CLAUDE_CODE" />
 
     <h5>Cursor</h5>
     <ol>
@@ -21,27 +46,58 @@
       <li>Name <code>ShipUI</code>, type <code>command</code>, command <code>npx -y -p &#64;ship-ui/core ship-mcp</code>.</li>
     </ol>
 
-    <h5>Antigravity</h5>
-    <ol>
-      <li>Open your workspace or global configuration.</li>
-      <li>Add <code>&#64;ship-ui/core</code> to the <code>mcpServers</code> list, or run it with the command above.</li>
-    </ol>
+    <h5>VS Code</h5>
+    <p>Add the server to <code>.vscode/mcp.json</code>:</p>
+    <app-highlight lang="json" [content]="VSCODE" />
+
+    <h5>Claude Desktop, Antigravity and other clients</h5>
+    <p>Add the server to the client's MCP configuration, for Claude Desktop <code>claude_desktop_config.json</code>:</p>
+    <app-highlight lang="json" [content]="CLAUDE_DESKTOP" />
 
     <p>Agents get these tools:</p>
     <table class="token-table">
       <tbody>
-        <tr><td><code>search_components</code></td><td>Find components by name or selector.</td></tr>
-        <tr><td><code>get_component_details</code></td><td>Inputs, outputs, methods, CSS variables and examples for one component.</td></tr>
+        <tr><td><code>search_components</code></td><td>Find components by what they do. Understands synonyms (dropdown, modal, toast, date picker…) and typos.</td></tr>
+        <tr><td><code>list_components</code></td><td>Every component, directive and service, grouped by entry point.</td></tr>
+        <tr><td><code>get_component_details</code></td><td>Import, inputs, outputs, slots, CSS variables and usage notes for one component. Takes any form of the name: <code>sh-select</code>, <code>ShipSelect</code>, <code>shButton</code>.</td></tr>
+        <tr><td><code>get_component_examples</code></td><td>The HTML and TypeScript of a component's docs examples.</td></tr>
+        <tr><td><code>validate_template</code></td><td>Checks a template the agent wrote; see <i>Checking templates</i> below.</td></tr>
+        <tr><td><code>search_css_variables</code></td><td>CSS variables by component or name, with their default values.</td></tr>
+        <tr><td><code>get_ship_config</code></td><td>The <code>ShipConfig</code> keys and which inputs take their default from them.</td></tr>
+        <tr><td><code>get_migration_guide</code></td><td>The migration steps from a given version.</td></tr>
         <tr><td><code>get_setup_instructions</code></td><td>Installation and setup steps.</td></tr>
         <tr><td><code>get_design_tokens</code></td><td>Palettes, type scale, shapes and utility classes.</td></tr>
-        <tr><td><code>get_css_variable_abbreviations</code></td><td>The naming scheme behind tokens like <code>--btn-c-h</code>.</td></tr>
+        <tr><td><code>get_css_variable_abbreviations</code></td><td>The naming scheme behind variables like <code>--btn-px</code> and <code>--sheet-bg-h</code>.</td></tr>
         <tr><td><code>get_icon_guide</code></td><td>Icon usage and the <code>ship-fg</code> CLI.</td></tr>
       </tbody>
     </table>
+    <p>
+      Slots are where a component puts its children: <code>sh-form-field</code> puts an
+      <code>&lt;sh-icon prefix&gt;</code> before the input, <code>sh-chat</code> puts <code>sh-chip</code>s under the
+      bubble. <code>get_component_details</code> lists them, along with marker attributes a component looks for on its
+      children, like <code>sort-handle</code> in a sortable list.
+    </p>
+  </section>
 
-    <h5>Claude Desktop and other clients</h5>
-    <p>Add the server to the client's MCP configuration, for Claude Desktop <code>claude_desktop_config.json</code>:</p>
-    <app-highlight lang="json" [content]="CLAUDE_DESKTOP" />
+  <section>
+    <h4>Checking templates</h4>
+    <p>
+      The same check runs as the <code>validate_template</code> MCP tool and as <code>ship-lint</code> on the command
+      line or in CI. It reports:
+    </p>
+    <ul>
+      <li>unknown <code>sh-*</code> elements and <code>sh*</code> directives, with the closest match;</li>
+      <li>unknown inputs, and values outside an input's options (<code>variant</code>, <code>color</code>, <code>size</code>…);</li>
+      <li>inputs and tags a release removed or renamed (the <code>ship-migrate</code> rules);</li>
+      <li>missing required inputs, and <code>[(x)]</code> on an input that is not a model;</li>
+      <li>attributes that are neither an input nor a slot (warning);</li>
+      <li>ShipUI classes missing from the component's <code>imports</code>.</li>
+    </ul>
+    <app-highlight lang="shell" [content]="SHIP_LINT" />
+    <p>
+      Components your project defines itself are skipped, even with an <code>sh-</code> prefix. <code>ship-lint</code>
+      exits with 1 when there are errors.
+    </p>
   </section>
 
   <section>
@@ -64,6 +120,8 @@
         <tr><td><code>ship-styles</code></td><td>Turns a <code>ship-config.json</code> / <code>ship-styles.json</code> into the <code>&#64;use … with (...)</code> block. See <a routerLink="/theming">Theming & styles</a>.</td></tr>
         <tr><td><code>ship-migrate</code></td><td>Rewrites a release's renames in your templates and styles. See <a routerLink="/upgrading">Upgrading</a>.</td></tr>
         <tr><td><code>ship-mcp</code></td><td>Runs the MCP server above.</td></tr>
+        <tr><td><code>ship-ai</code></td><td><code>ship-ai init</code> sets a project up for AI agents (above).</td></tr>
+        <tr><td><code>ship-lint</code></td><td>Checks templates for ShipUI mistakes (above).</td></tr>
       </tbody>
     </table>
     <app-highlight lang="shell" [content]="SHIP_STYLES" />

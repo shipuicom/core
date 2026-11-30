@@ -111,15 +111,24 @@
         <div class="icon-box"><sh-icon>terminal-window</sh-icon></div>
         <div class="text-box">
           <h4>Native MCP Server</h4>
-          <p>Connect Claude, Cursor or GPT-4 directly to your UI components.</p>
-          <code>npx -y -p &#64;ship-ui/core ship-mcp</code>
+          <p>
+            Claude Code, Cursor, Codex and VS Code see every component's import, inputs, slots and examples. One command
+            sets your project up:
+          </p>
+          <code>npx -y -p &#64;ship-ui/core ship-ai init</code>
         </div>
       </div>
       <div class="ai-info-item">
-        <div class="icon-box"><sh-icon>lightning</sh-icon></div>
+        <div class="icon-box"><sh-icon>check-circle</sh-icon></div>
         <div class="text-box">
-          <h4>Vibe Coding Ready</h4>
-          <p>Describe what you want and let your AI co-pilot do the heavy lifting.</p>
+          <h4>Agents Check Their Work</h4>
+          <p>
+            The MCP
+            <code>validate_template</code>
+            tool and the
+            <code>ship-lint</code>
+            CLI catch made-up components, wrong inputs and missing imports before you run the app.
+          </p>
         </div>
       </div>
     </div>
@@ -165,6 +174,10 @@
 
   <div class="mcp-setup-container">
     <sh-tabs color="primary" [(value)]="activeMcpTab">
+      <button value="all">
+        <sh-icon>magic-wand</sh-icon>
+        All editors
+      </button>
       <button value="cursor">
         <sh-icon>mouse</sh-icon>
         Cursor
@@ -188,7 +201,21 @@
     </sh-tabs>
 
     <div class="tab-content">
-      @if (activeMcpTab() === 'cursor') {
+      @if (activeMcpTab() === 'all') {
+        <div class="setup-item">
+          <h4>One command</h4>
+          <p>
+            Registers the MCP server for Claude Code, Cursor and VS Code, and writes ShipUI rules for agents to
+            <code>AGENTS.md</code>
+            and
+            <code>CLAUDE.md</code>
+            plus a Cursor rule. Existing files are merged. See
+            <a routerLink="/tooling">Developer tools</a>
+            for the details.
+          </p>
+          <app-highlight lang="shell" [content]="AI_INIT" />
+        </div>
+      } @else if (activeMcpTab() === 'cursor') {
         <div class="setup-item">
           <h4>Cursor Configuration</h4>
           <p>Go to Settings > Models > MCP and add a new command server.</p>
@@ -197,8 +224,12 @@
       } @else if (activeMcpTab() === 'vscode') {
         <div class="setup-item">
           <h4>VS Code Configuration</h4>
-          <p>Use an MCP-compatible extension like Cline, Roo Code, or Continue.</p>
-          <app-highlight lang="ts" [content]="VSCODE_CONFIG" />
+          <p>
+            Copilot's agent mode reads the servers in
+            <code>.vscode/mcp.json</code>
+            so add ShipUI there.
+          </p>
+          <app-highlight lang="json" [content]="VSCODE_CONFIG" />
         </div>
       } @else if (activeMcpTab() === 'claude-code') {
         <div class="setup-item">

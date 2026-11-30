@@ -13,6 +13,28 @@ import { PropertyViewer } from '../../property-viewer/property-viewer';
 export default class Tooling {
   readonly MCP_COMMAND = `npx -y -p @ship-ui/core ship-mcp`;
 
+  readonly AI_INIT = `npx -y -p @ship-ui/core ship-ai init
+
+# Only some targets, or see what would change first:
+npx -y -p @ship-ui/core ship-ai init --only claude,cursor
+npx -y -p @ship-ui/core ship-ai init --dry-run`;
+
+  readonly CLAUDE_CODE = `claude mcp add ship-ui -- npx -y -p @ship-ui/core ship-mcp`;
+
+  readonly VSCODE = `{
+  "servers": {
+    "ship-ui": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["-y", "-p", "@ship-ui/core", "ship-mcp"]
+    }
+  }
+}`;
+
+  readonly SHIP_LINT = `npx ship-lint            # ./src
+npx ship-lint src/app libs --quiet   # errors only
+npx ship-lint --json      # machine-readable report`;
+
   readonly CLAUDE_DESKTOP = `{
   "mcpServers": {
     "ship-ui": {

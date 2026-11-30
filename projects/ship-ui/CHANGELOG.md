@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `ship-ai init`: registers the MCP server for Claude Code, Cursor and VS Code and writes ShipUI rules to
+  `AGENTS.md`, `CLAUDE.md` and a Cursor rule (merged, re-runnable).
+- MCP `validate_template` and the `ship-lint` CLI: check templates for unknown `sh-*` elements and `sh*` directives,
+  unknown or removed inputs, invalid option values, missing required inputs, two-way bindings on non-model inputs and
+  missing imports.
+- MCP `get_component_details` lists a component's slots (`<ng-content select>`) and the marker attributes it looks for
+  on its children (e.g. `sort-handle`). Every MCP tool is annotated read-only.
+
 ## 0.27.2
 
 ### Added
