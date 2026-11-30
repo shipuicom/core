@@ -65,13 +65,47 @@ try {
     clientInfo: { name: 'ship-mcp-smoke', version: '1' },
   });
 
-  const search = JSON.parse(await tool('search_components', { query: 'button' }));
-  check(search.some((c: any) => c.selector === '[shButton]'), `search "button" finds [shButton] (${search.length} results)`);
+  const firstHit: Record<string, string> = {
+    button: '[shButton]',
+    'date picker': 'sh-datepicker',
+    toast: 'sh-alert',
+    autocomplete: 'sh-select',
+    sidebar: 'sh-sidenav',
+    dropdown: 'sh-select',
+    modal: 'sh-dialog',
+    datepiker: 'sh-datepicker', // typo
+    checkbox: 'sh-checkbox',
+    switch: 'sh-toggle',
+  };
+  for (const [query, expected] of Object.entries(firstHit)) {
+    const hits = JSON.parse(await tool('search_components', { query }));
+    check(hits[0]?.selector === expected, `search "${query}" ranks ${expected} first (got ${hits[0]?.selector ?? 'nothing'})`);
+  }
+  const limited = JSON.parse(await tool('search_components', { query: 'video', limit: 3 }));
+  check(limited.length === 3 && limited[0].matchedOn?.length, 'search honours limit and reports matchedOn');
+
+  for (const form of ['shButton', '[shButton]', 'button', 'ShipButton']) {
+    const c = JSON.parse(await tool('get_component_details', { selector: form, sections: ['api'] }));
+    check(c.selector === '[shButton]', `get_component_details resolves "${form}"`);
+  }
+  for (const form of ['select', 'ShipSelect', 'sh-select']) {
+    const c = JSON.parse(await tool('get_component_details', { selector: form, sections: ['api'] }));
+    check(c.selector === 'sh-select', `get_component_details resolves "${form}"`);
+  }
 
   const select = JSON.parse(await tool('get_component_details', { selector: 'sh-select' }));
-  check(select.description, 'sh-select has a description');
+  check(select.description && !select.description.includes('\n') && !select.description.startsWith('#'), 'sh-select description is one line');
+  check(select.usage?.includes('Options'), 'sh-select carries the docs usage notes');
   check(select.keywords?.length, 'sh-select has keywords');
-  check(select.examples?.length, 'sh-select has examples');
+  check(select.examples?.length && select.examples.every((e: unknown) => typeof e === 'string'), 'sh-select lists example names');
+  for (const s of ['sh-table', 'sh-select']) {
+    const bytes = (await tool('get_component_details', { selector: s })).length;
+    check(bytes < 20_000, `${s} details stay small (${bytes} bytes)`);
+  }
+  for (const s of ['sh-checkbox', 'sh-radio', 'sh-bl-hero', 'sh-lo-page']) {
+    const c = JSON.parse(await tool('get_component_details', { selector: s, sections: ['usage'] }));
+    check(c.keywords?.length, `${s} has docs keywords`);
+  }
 
   const tabs = JSON.parse(await tool('get_component_details', { selector: 'sh-tabs' }));
   check(
@@ -90,8 +124,30 @@ try {
     '[shButton] CSS variable defaults contain no raw SCSS interpolation'
   );
 
-  const hero = JSON.parse(await tool('get_component_details', { selector: 'sh-bl-hero' }));
-  check(hero.examples.some((e: any) => e.html), 'sh-bl-hero examples resolve to source');
+  const hero = JSON.parse(await tool('get_component_examples', { selector: 'sh-bl-hero' }));
+  check(hero.some((e: any) => e.html && e.ts), 'get_component_examples returns sh-bl-hero source');
+  const one = JSON.parse(await tool('get_component_examples', { selector: 'sh-select', name: select.examples[0] }));
+  check(one.name === select.examples[0] && one.html, 'get_component_examples returns one example by name');
+
+  const list = await tool('list_components');
+  check(/## @ship-ui\/core\/ship-block/.test(list) && list.includes('`sh-select`'), 'list_components groups by package');
+
+  const vars = JSON.parse(await tool('search_css_variables', { component: 'select' }));
+  check(vars.results.some((v: any) => v.name === '--select-miw' && v.defaultValue === '13.125rem'), 'search_css_variables lists sh-select vars with resolved defaults');
+  const hover = JSON.parse(await tool('search_css_variables', { query: 'bg-h', component: 'sheet' }));
+  check(hover.results.some((v: any) => v.name === '--sheet-bg-h'), 'search_css_variables matches by name');
+
+  const config = JSON.parse(await tool('get_ship_config', { key: 'button' }));
+  check(
+    config.keys[0]?.usedBy?.some((u: any) => u.selector === '[shButton]' && u.input === 'color') && config.interfaces.ShipComponentConfig,
+    'get_ship_config maps button to [shButton] inputs'
+  );
+
+  const migration = await tool('get_migration_guide', { fromVersion: '0.26.5' });
+  check(migration.includes('v0.27.0') && !migration.includes('v0.26.0'), 'get_migration_guide filters by fromVersion');
+
+  const init = await rpc('initialize', { protocolVersion: '2024-11-05', capabilities: {}, clientInfo: { name: 'smoke', version: '1' } });
+  check(/^\d+\.\d+\.\d+/.test(init.serverInfo?.version) && init.serverInfo.version !== '1.0.0', `server version comes from package.json (${init.serverInfo?.version})`);
 
   // Every concrete variable a guide names must exist in the scanned stylesheets (ranges like `--c-1` … are expanded
   // by the scan, wildcard prefixes like `--btn-*` and placeholders like `--<palette>-c8` are skipped).

@@ -17,6 +17,9 @@ const DEFAULT_OUTPUT = path.join(SHIP_UI, 'assets/mcp/components.json');
 const LOCAL_OUTPUT = path.join(__dirname, 'components.json');
 /** Example sources, stored once and referenced from components.json by id (a page example is shared by many blocks). */
 const EXAMPLES_FILE_NAME = 'examples.json';
+/** The `ShipConfig` interface (provideShipUI / SHIP_CONFIG) with the inputs that fall back to each key. */
+const CONFIG_FILE_NAME = 'ship-config.json';
+const SHIP_CONFIG_FILE = path.join(SHIP_UI, 'src/lib/utilities/ship-config.ts');
 const DEFAULT_SNIPPETS = path.join(rootPath, '.vscode/ship-ui-components.code-snippets');
 /** The snippets the package publishes (`package.json` "snippets"); always regenerated so a release never ships a stale copy. */
 const PACKAGE_SNIPPETS = path.join(SHIP_UI, 'snippets/ship-ui.code-snippets');
@@ -69,7 +72,12 @@ interface ComponentData {
   package?: string;
   kind: 'component' | 'directive' | 'service';
   path: string;
+  /** One-line summary: the class JSDoc, else built from the docs page title, category and keywords. */
   description?: string;
+  /** Usage notes from the docs page (`<app-property-viewer>` prose), markdown. */
+  usage?: string;
+  /** Docs site route, e.g. `/selects`. */
+  docs?: string;
   keywords?: string[];
   inputs: Input[];
   outputs: Output[];
@@ -703,21 +711,6 @@ function extractClass(
 
 // --- Docs (description / keywords / examples) -----------------------------
 
-const primaryByEntry = new Map<string, boolean>();
-function entryHasPrimary(entryDir: string, base: string): boolean {
-  const key = `${entryDir}\0${base}`;
-  if (!primaryByEntry.has(key)) primaryByEntry.set(key, computeEntryHasPrimary(entryDir, base));
-  return primaryByEntry.get(key)!;
-}
-function computeEntryHasPrimary(entryDir: string, base: string): boolean {
-  return publicFiles(entryDir).some((file) => {
-    const src = fs.readFileSync(file, 'utf-8');
-    return [...src.matchAll(/selector:\s*['"]\[?sh-?([\w-]+)/gi)].some(
-      (m) => m[1]!.toLowerCase() === base || m[1]!.toLowerCase() === base + 's'
-    );
-  });
-}
-
 /** Example sources by id (`<docs dir>/<example dir>`), written to examples.json. */
 const exampleSources = new Map<string, ExampleSource>();
 
@@ -788,36 +781,122 @@ function docsPages(docsDir: string): string[] {
     .map((f) => path.join(docsDir, f));
 }
 
-function attachDocs(comp: ComponentData, entryDir: string) {
-  const base = path.basename(entryDir).replace(/^ship-/, '');
-  const normalized = comp.selector
-    .replace(/[\[\]]/g, '')
+/** Docs site search categories (`app.config.ts`) by docs dir, e.g. `selects` → `Form Fields`. */
+const docsCategories = (() => {
+  const file = path.join(rootPath, 'projects/design-system/src/app/app.config.ts');
+  const out = new Map<string, string>();
+  if (!fs.existsSync(file)) return out;
+  const src = fs.readFileSync(file, 'utf-8');
+  for (const m of src.matchAll(/id:\s*'([\w-]+)'[^}]*?category:\s*'([^']+)'/gs)) out.set(m[1]!, m[2]!);
+  return out;
+})();
+
+/** The docs dir of an entry: `ship-checkbox` → `checkboxes`, `ship-radio` → `radio-buttons`, `ship-tree` → `tree`. */
+function docsDirFor(base: string): string | undefined {
+  const dirs = fs.readdirSync(EXAMPLES_PATH).filter((d) => fs.statSync(path.join(EXAMPLES_PATH, d)).isDirectory());
+  const match = [base + 's', base + 'es', base, base + '-buttons'].find((d) => dirs.includes(d));
+  return match ? path.join(EXAMPLES_PATH, match) : undefined;
+}
+
+/** `sh-select` → `select`, `[shButton]` → `button`, `router-outlet[shViewTransition]` → `view-transition`. */
+function selectorStem(selector: string): string {
+  const attr = selector.match(/\[([^\]=]+)\]/)?.[1];
+  return (attr ?? selector)
     .replace(/^sh-?/i, '')
     .replace(/([a-z0-9])([A-Z])/g, '$1-$2')
     .toLowerCase();
-  const docsDir = [base + 's', base].map((t) => path.join(EXAMPLES_PATH, t)).find((p) => fs.existsSync(p));
+}
+
+/** Whether a selector names the entry itself (and so owns the entry's docs page). */
+function isPrimaryFor(comp: ComponentData, base: string): boolean {
+  if (comp.kind === 'service') return false;
+  const n = selectorStem(comp.selector);
+  return n === base || n + 's' === base || n === base + 's' || base.endsWith('-' + n);
+}
+
+function attachDocs(comps: ComponentData[], entryDir: string) {
+  const base = path.basename(entryDir).replace(/^ship-/, '');
+  const docsDir = docsDirFor(base);
   if (!docsDir) return;
-
-  // Only the entry's primary element gets the docs page. Entries without one
-  // (a family like ship-layout) give each member the examples that use it.
-  if (normalized !== base && normalized !== base + 's') {
-    if (!comp.selector.startsWith('sh-') || entryHasPrimary(entryDir, base)) return;
-    const uses = new RegExp(`<${comp.selector}[\\s>]`);
-    for (const ex of docsExamples(docsDir)) if (uses.test(ex.html)) comp.examples.push(ex.ref);
-    return;
-  }
-
+  const dir = path.basename(docsDir);
   const pages = docsPages(docsDir).map((f) => fs.readFileSync(f, 'utf-8'));
-  const description = pages.map(propertyViewerMarkdown).find(Boolean);
-  if (description) comp.description = description;
+  const usage = pages.map(propertyViewerMarkdown).find(Boolean);
+  const title = pages.map((p) => p.match(/<h1[^>]*>([^<]+)<\/h1>/)?.[1]?.trim()).find(Boolean);
   const keywords = new Set<string>();
   for (const page of pages) {
     const kw = page.match(/<!--\s*@keywords:?\s*(.*?)\s*-->/i);
-    for (const k of kw?.[1]?.split(',') ?? []) if (k.trim()) keywords.add(k.trim());
+    for (const k of kw?.[1]?.split(',') ?? []) if (k.trim()) keywords.add(k.trim().toLowerCase());
   }
-  if (keywords.size) comp.keywords = [...keywords];
+  const category = docsCategories.get(dir);
+  const examples = docsExamples(docsDir);
 
-  for (const ex of docsExamples(docsDir)) comp.examples.push(ex.ref);
+  const primaries = comps.filter((c) => isPrimaryFor(c, base));
+  for (const comp of primaries) {
+    if (usage) comp.usage = usage;
+    if (keywords.size) comp.keywords = [...keywords];
+    comp.docs = `/${dir}`;
+    if (!comp.description && title) {
+      const kw = [...keywords].filter((k) => k !== title.toLowerCase()).slice(0, 6);
+      comp.description = `${title}${category ? ` (${category})` : ''}${kw.length ? `: ${kw.join(', ')}` : ''}.`;
+    }
+    for (const ex of examples) comp.examples.push(ex.ref);
+  }
+  if (primaries.length) return;
+
+  // An entry without a primary element (a family like ship-layout or ship-block): every member shares the page's
+  // keywords and docs link, and gets the examples that use it.
+  for (const comp of comps) {
+    if (!comp.selector.startsWith('sh-')) continue;
+    if (keywords.size) comp.keywords = [...keywords];
+    comp.docs = `/${dir}`;
+    const uses = new RegExp(`<${comp.selector}[\\s>]`);
+    for (const ex of examples) if (uses.test(ex.html)) comp.examples.push(ex.ref);
+  }
+}
+
+// --- ShipConfig -----------------------------------------------------------
+
+interface ConfigProp {
+  name: string;
+  type: string;
+  description?: string;
+}
+interface ConfigData {
+  file: string;
+  interfaces: Record<string, ConfigProp[]>;
+  keys: (ConfigProp & { usedBy: { selector: string; input: string }[] })[];
+}
+
+/** Every interface in ship-config.ts, and per `ShipConfig` key the component inputs that read it as their default. */
+function shipConfigData(components: ComponentData[]): ConfigData {
+  const sf = sourceFile(SHIP_CONFIG_FILE);
+  const interfaces: Record<string, ConfigProp[]> = {};
+  for (const stmt of sf.statements) {
+    if (!ts.isInterfaceDeclaration(stmt)) continue;
+    const ext = stmt.heritageClauses?.flatMap((h) => h.types.map((t) => t.getText(sf))) ?? [];
+    const props: ConfigProp[] = ext.flatMap((e) => interfaces[e] ?? []);
+    for (const m of stmt.members) {
+      if (!ts.isPropertySignature(m) || !m.name) continue;
+      const prop = { name: m.name.getText(sf), type: m.type?.getText(sf) ?? 'unknown', description: jsdoc(m) || undefined };
+      const i = props.findIndex((p) => p.name === prop.name);
+      if (i >= 0) props[i] = { ...prop, description: prop.description ?? props[i]!.description };
+      else props.push(prop);
+    }
+    interfaces[stmt.name.text] = props;
+  }
+  const usedBy = new Map<string, { selector: string; input: string }[]>();
+  for (const c of components)
+    for (const i of c.inputs) {
+      const key = i.configKey?.split('.')[0];
+      if (!key) continue;
+      if (!usedBy.has(key)) usedBy.set(key, []);
+      usedBy.get(key)!.push({ selector: c.selector, input: i.name });
+    }
+  return {
+    file: path.relative(rootPath, SHIP_CONFIG_FILE),
+    interfaces,
+    keys: (interfaces['ShipConfig'] ?? []).map((k) => ({ ...k, usedBy: usedBy.get(k.name) ?? [] })),
+  };
 }
 
 // --- Snippets -------------------------------------------------------------
@@ -866,18 +945,19 @@ function scan() {
     .filter((p) => fs.statSync(p).isDirectory() && fs.existsSync(path.join(p, 'public-api.ts')));
 
   for (const entryDir of entryDirs) {
+    const entryComps: ComponentData[] = [];
     for (const file of publicFiles(entryDir)) {
       const src = fs.readFileSync(file, 'utf-8');
       const sf = ts.createSourceFile(file, src, ts.ScriptTarget.Latest, true);
       for (const stmt of sf.statements) {
         if (!ts.isClassDeclaration(stmt)) continue;
         const comp = extractClass(stmt, sf, file, entryDir, known);
-        if (!comp) continue;
-        attachDocs(comp, entryDir);
-        buildSnippet(comp, snippets);
-        components.push(comp);
+        if (comp) entryComps.push(comp);
       }
     }
+    attachDocs(entryComps, entryDir);
+    for (const comp of entryComps) buildSnippet(comp, snippets);
+    components.push(...entryComps);
   }
 
   components.sort((a, b) => a.selector.localeCompare(b.selector));
@@ -908,10 +988,12 @@ function scan() {
     examples: [],
   });
 
+  const config = shipConfigData(components);
   const examples = Object.fromEntries([...exampleSources].sort(([a], [b]) => a.localeCompare(b)));
   for (const out of new Set([OUTPUT_FILE, LOCAL_OUTPUT])) {
     fs.writeFileSync(out, JSON.stringify(components, null, 2));
     fs.writeFileSync(path.join(path.dirname(out), EXAMPLES_FILE_NAME), JSON.stringify(examples, null, 2));
+    fs.writeFileSync(path.join(path.dirname(out), CONFIG_FILE_NAME), JSON.stringify(config, null, 2));
   }
   fs.writeFileSync(SNIPPETS_FILE, JSON.stringify(snippets, null, 2));
   if (SNIPPETS_FILE !== PACKAGE_SNIPPETS) fs.writeFileSync(PACKAGE_SNIPPETS, JSON.stringify(snippets, null, 2));

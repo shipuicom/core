@@ -31,7 +31,12 @@ interface ComponentData {
   package?: string;
   kind?: 'component' | 'directive' | 'service';
   path: string;
+  /** One-line summary. */
   description?: string;
+  /** Usage notes from the docs page, markdown. */
+  usage?: string;
+  /** Docs site route, e.g. `/selects`. */
+  docs?: string;
   keywords?: string[];
   inputs: {
     name: string;
@@ -88,6 +93,391 @@ function withExamples(c: ComponentData) {
   };
 }
 
+// --- Package metadata -------------------------------------------------------
+
+/** Reads a file shipped with the package: `<pkg>/<rel>` when bundled, `projects/ship-ui/<rel>` in the repo. */
+function packageFile(rel: string): string | undefined {
+  return [path.join(__dirname, '../..', rel), path.join(__dirname, '../projects/ship-ui', rel)].find((f) => {
+    if (!fs.existsSync(f)) return false;
+    if (rel !== 'package.json') return true;
+    try {
+      return JSON.parse(fs.readFileSync(f, 'utf-8')).name === '@ship-ui/core';
+    } catch {
+      return false;
+    }
+  });
+}
+
+const PACKAGE_VERSION: string = (() => {
+  const file = packageFile('package.json');
+  return file ? JSON.parse(fs.readFileSync(file, 'utf-8')).version : '0.0.0';
+})();
+
+interface ConfigProp {
+  name: string;
+  type: string;
+  description?: string;
+}
+interface ConfigData {
+  file: string;
+  interfaces: Record<string, ConfigProp[]>;
+  keys: (ConfigProp & { usedBy: { selector: string; input: string }[] })[];
+}
+let configCache: ConfigData | undefined;
+function loadConfig(): ConfigData | undefined {
+  if (configCache) return configCache;
+  const file = path.join(path.dirname(DATA_FILE), 'ship-config.json');
+  return (configCache = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf-8')) : undefined);
+}
+
+// --- Lookup -----------------------------------------------------------------
+
+/** `sh-select`, `select`, `ShipSelect`, `[shButton]`, `shButton` → `select` / `button` (dashes dropped). */
+function lookupKey(s: string): string {
+  const attr = s.match(/\[([^\]=]+)\]/)?.[1];
+  return (attr ?? s)
+    .trim()
+    .replace(/^ship-?/i, '')
+    .replace(/^sh-?/i, '')
+    .replace(/(-?(component|directive|service))$/i, '')
+    .replace(/[^a-z0-9]/gi, '')
+    .toLowerCase();
+}
+
+/** How "plain" an entry is, so `sh-select` beats `ship-select-service` or `sh-icon[closedIcon]` for the same key. */
+function entryRank(c: ComponentData): number {
+  return (c.kind === 'service' ? 2 : 0) + (/^[\w-]+\[/.test(c.selector) ? 1 : 0);
+}
+
+/** Finds a component by selector, alias, class name or bare name, in that order. */
+function findComponent(query: string): ComponentData | undefined {
+  const components = loadData();
+  const q = query.trim();
+  const lower = q.toLowerCase();
+  const exact =
+    components.find((c) => c.selector === q) ??
+    components.find((c) => c.selector.toLowerCase() === lower || c.selectorAliases?.some((a) => a.toLowerCase() === lower)) ??
+    components.find((c) => c.name.toLowerCase() === lower);
+  if (exact) return exact;
+  const key = lookupKey(q);
+  if (!key) return undefined;
+  const byKey = components.filter(
+    (c) => lookupKey(c.selector) === key || lookupKey(c.name) === key || c.selectorAliases?.some((a) => lookupKey(a) === key)
+  );
+  if (byKey.length) return byKey.sort((a, b) => entryRank(a) - entryRank(b))[0];
+  const synonym = SYNONYMS[lower] ?? SYNONYMS[key];
+  if (synonym) return findComponent(synonym[0]!);
+  return undefined;
+}
+
+function notFound(query: string) {
+  const suggestions = searchComponents(query, { limit: 5 }).map((r) => r.selector);
+  return {
+    isError: true,
+    content: [
+      {
+        type: 'text',
+        text: `Component "${query}" not found.${suggestions.length ? ` Did you mean: ${suggestions.join(', ')}?` : ' Try search_components.'}`,
+      },
+    ],
+  };
+}
+
+// --- Search -----------------------------------------------------------------
+
+/** Words people search with → the stem of the ShipUI entry that does it. */
+const SYNONYMS: Record<string, string[]> = {
+  dropdown: ['select'],
+  'drop down': ['select'],
+  combobox: ['select'],
+  'combo box': ['select'],
+  autocomplete: ['select'],
+  typeahead: ['select'],
+  listbox: ['select'],
+  multiselect: ['select'],
+  modal: ['dialog'],
+  popup: ['dialog'],
+  lightbox: ['dialog'],
+  toast: ['alert'],
+  snackbar: ['alert'],
+  notification: ['alert'],
+  banner: ['alert', 'bl-banner'],
+  sidebar: ['sidenav'],
+  drawer: ['sidenav'],
+  navigation: ['sidenav'],
+  'date picker': ['datepicker'],
+  date: ['datepicker'],
+  calendar: ['datepicker'],
+  'date range': ['daterange-input'],
+  daterange: ['daterange-input'],
+  'time picker': ['datepicker'],
+  switch: ['toggle'],
+  slider: ['range-slider'],
+  range: ['range-slider'],
+  grid: ['table'],
+  datagrid: ['table'],
+  'data table': ['table'],
+  datatable: ['table'],
+  badge: ['chip'],
+  tag: ['chip'],
+  pill: ['chip'],
+  loader: ['spinner'],
+  loading: ['spinner', 'progress-bar'],
+  progress: ['progress-bar'],
+  wizard: ['stepper'],
+  steps: ['stepper'],
+  collapse: ['accordion'],
+  collapsible: ['accordion'],
+  expansion: ['accordion'],
+  disclosure: ['accordion'],
+  upload: ['file-upload'],
+  dropzone: ['file-upload'],
+  otp: ['code-input'],
+  pin: ['code-input'],
+  'verification code': ['code-input'],
+  input: ['form-field'],
+  textfield: ['form-field'],
+  'text field': ['form-field'],
+  textarea: ['form-field'],
+  'rich text': ['editor'],
+  wysiwyg: ['editor'],
+  excel: ['spreadsheet'],
+  sheet: ['spreadsheet'],
+  'tree view': ['tree'],
+  treeview: ['tree'],
+  drag: ['sortable'],
+  dnd: ['sortable'],
+  'drag and drop': ['sortable'],
+  reorder: ['sortable'],
+  'color picker': ['color-picker'],
+  colour: ['color-picker'],
+  'dark mode': ['theme-toggle'],
+  theme: ['theme-toggle'],
+  player: ['video'],
+  'command palette': ['spotlight'],
+  'command menu': ['spotlight'],
+  cmdk: ['spotlight'],
+  shortcut: ['kbd', 'a11y-keybinding'],
+  hotkey: ['a11y-keybinding'],
+  keybinding: ['a11y-keybinding'],
+  navbar: ['bl-header'],
+  header: ['bl-header'],
+  footer: ['bl-footer'],
+  hero: ['bl-hero'],
+  pricing: ['bl-pricing'],
+  faq: ['bl-faq'],
+  testimonial: ['bl-testimonials'],
+  newsletter: ['bl-newsletter'],
+  'landing page': ['bl-hero'],
+  'empty state': ['lo-empty-state'],
+  kpi: ['lo-stat'],
+  dropdownmenu: ['menu'],
+  'context menu': ['menu'],
+  popper: ['popover'],
+  hint: ['tooltip'],
+  infinite: ['virtual-scroll'],
+  virtualization: ['virtual-scroll'],
+  mask: ['input-mask'],
+  divider: ['divider'],
+  separator: ['divider'],
+  breadcrumb: ['breadcrumbs'],
+  'page transition': ['view-transition'],
+  screenreader: ['screenreader'],
+  'screen reader': ['screenreader'],
+};
+
+function tokens(s: string): string[] {
+  return s
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+}
+
+/** Optimal string alignment distance, capped: enough for one or two typos. */
+function editDistance(a: string, b: string, max: number): number {
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j++) d[0]![j] = j;
+  for (let i = 1; i <= a.length; i++) {
+    for (let j = 1; j <= b.length; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      d[i]![j] = Math.min(d[i - 1]![j]! + 1, d[i]![j - 1]! + 1, d[i - 1]![j - 1]! + cost);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i]![j] = Math.min(d[i]![j]!, d[i - 2]![j - 2]! + 1);
+    }
+  }
+  return d[a.length]![b.length]!;
+}
+function typoMatch(term: string, word: string): boolean {
+  if (term.length < 4 || word.length < 4) return false;
+  return editDistance(term, word, term.length >= 7 ? 2 : 1) <= (term.length >= 7 ? 2 : 1);
+}
+
+interface SearchOptions {
+  limit?: number;
+  kind?: string;
+  package?: string;
+}
+interface SearchHit {
+  component: ComponentData;
+  selector: string;
+  score: number;
+  matchedOn: string[];
+}
+
+/** Query terms: the whole phrase, its words, the words joined (`date picker` → `datepicker`) and synonym stems. */
+function queryTerms(query: string): { term: string; weight: number; via?: string }[] {
+  const words = tokens(query);
+  const phrase = words.join(' ');
+  const terms = new Map<string, { term: string; weight: number; via?: string }>();
+  const add = (term: string, weight: number, via?: string) => {
+    const prev = terms.get(term);
+    if (!prev || prev.weight < weight) terms.set(term, { term, weight, via });
+  };
+  if (words.length > 1) add(words.join(''), 1);
+  for (const w of words) add(w, words.length > 1 ? 0.6 : 1);
+  for (const key of new Set([phrase, words.join(''), ...words])) {
+    for (const stem of SYNONYMS[key] ?? []) add(stem.replace(/-/g, ''), key === phrase || key === words.join('') ? 0.95 : 0.55, key);
+    // plural → singular ("selects", "dialogs")
+    if (key.length > 4 && key.endsWith('s')) add(key.slice(0, -1), words.length > 1 ? 0.55 : 0.9);
+  }
+  return [...terms.values()];
+}
+
+function scoreComponent(c: ComponentData, terms: ReturnType<typeof queryTerms>): { score: number; matchedOn: Set<string> } {
+  const stem = lookupKey(c.selector);
+  const stemParts = tokens(c.selector.replace(/([a-z0-9])([A-Z])/g, '$1-$2')).filter((t) => t !== 'sh' && t !== 'ship');
+  const nameParts = tokens(c.name.replace(/([a-z0-9])([A-Z])/g, '$1 $2')).filter((t) => t !== 'ship');
+  const keywords = (c.keywords ?? []).map((k) => k.toLowerCase());
+  const keywordWords = keywords.flatMap(tokens);
+  const description = (c.description ?? '').toLowerCase();
+  const inputNames = c.inputs.map((i) => i.name.toLowerCase());
+  const cssNames = c.cssVariables.map((v) => v.name.toLowerCase());
+
+  let score = 0;
+  const matchedOn = new Set<string>();
+  for (const { term, weight, via } of terms) {
+    let best = 0;
+    let field = '';
+    const consider = (points: number, f: string) => {
+      if (points > best) [best, field] = [points, f];
+    };
+    if (stem === term) consider(100, 'selector');
+    else if (stem.startsWith(term)) consider(55, 'selector');
+    else if (stem.includes(term) && term.length >= 3) consider(40, 'selector');
+    else if (stemParts.includes(term) || nameParts.includes(term)) consider(45, 'selector');
+    else if (stemParts.some((p) => typoMatch(term, p)) || typoMatch(term, stem)) consider(35, 'selector~');
+    if (c.name.toLowerCase().includes(term) && term.length >= 3) consider(30, 'name');
+    if (keywords.includes(term) || keywords.some((k) => k.replace(/\s+/g, '') === term)) consider(28, 'keywords');
+    else if (keywordWords.includes(term)) consider(18, 'keywords');
+    else if (keywordWords.some((k) => typoMatch(term, k))) consider(12, 'keywords~');
+    if (term.length >= 4 && new RegExp(`\\b${term}`).test(description)) consider(8, 'description');
+    if (inputNames.includes(term)) consider(6, 'inputs');
+    else if (term.length >= 4 && inputNames.some((n) => n.includes(term))) consider(4, 'inputs');
+    if (term.length >= 3 && cssNames.some((n) => n.includes(`-${term}`))) consider(3, 'cssVariables');
+    if (best) {
+      score += best * weight;
+      matchedOn.add(via ? `${field} (synonym of "${via}")` : field);
+    }
+  }
+  // Prefer the plain element over services and qualified selectors (`sh-icon[closedIcon]`) on ties.
+  score *= 1 - entryRank(c) * 0.08;
+  return { score, matchedOn };
+}
+
+function searchComponents(query: string, opts: SearchOptions = {}): SearchHit[] {
+  const terms = queryTerms(query);
+  if (!terms.length) return [];
+  return loadData()
+    .filter((c) => !opts.kind || c.kind === opts.kind)
+    .filter((c) => !opts.package || (c.package ?? '').includes(opts.package))
+    .map((c) => {
+      const { score, matchedOn } = scoreComponent(c, terms);
+      return { component: c, selector: c.selector, score, matchedOn: [...matchedOn] };
+    })
+    .filter((h) => h.score >= 6)
+    .sort((a, b) => b.score - a.score || a.selector.localeCompare(b.selector))
+    .slice(0, Math.max(1, Math.min(opts.limit ?? 10, 50)));
+}
+
+// --- Responses --------------------------------------------------------------
+
+function importLine(c: ComponentData): string | undefined {
+  if (c.selector === 'global-variables' || c.selector === 'sheet-variables') return undefined;
+  return `import { ${c.name} } from '${c.package ?? '@ship-ui/core'}';`;
+}
+
+const SECTIONS = ['api', 'css', 'examples', 'usage'] as const;
+type Section = (typeof SECTIONS)[number];
+
+/** Component details; examples are listed by name (full source comes from get_component_examples). */
+function componentDetails(c: ComponentData, sections: readonly Section[] = SECTIONS) {
+  const has = (s: Section) => sections.includes(s);
+  return {
+    name: c.name,
+    selector: c.selector,
+    ...(c.selectorAliases ? { selectorAliases: c.selectorAliases } : {}),
+    kind: c.kind,
+    package: c.package,
+    import: importLine(c),
+    path: c.path,
+    docs: c.docs ? `https://docs.shipui.com${c.docs}` : undefined,
+    description: c.description,
+    keywords: c.keywords,
+    ...(has('usage') && c.usage ? { usage: c.usage } : {}),
+    ...(has('api') ? { inputs: c.inputs, outputs: c.outputs, methods: c.methods } : {}),
+    ...(has('css') ? { cssVariables: c.cssVariables } : {}),
+    ...(has('examples')
+      ? {
+          examples: c.examples.map((e) => e.name),
+          ...(c.examples.length ? { examplesHint: `get_component_examples { selector: "${c.selector}", name } returns the source.` } : {}),
+        }
+      : {}),
+  };
+}
+
+function json(value: unknown) {
+  return { content: [{ type: 'text', text: JSON.stringify(value, null, 2) }] };
+}
+function text(value: string) {
+  return { content: [{ type: 'text', text: value }] };
+}
+
+// --- Migration guide --------------------------------------------------------
+
+interface MigrationSection {
+  title: string;
+  version?: string;
+  body: string;
+}
+function migrationSections(): MigrationSection[] | undefined {
+  const file = packageFile('MIGRATION.md');
+  if (!file) return undefined;
+  const sections: MigrationSection[] = [];
+  let part = '';
+  let current: MigrationSection | undefined;
+  for (const line of fs.readFileSync(file, 'utf-8').split('\n')) {
+    const top = line.match(/^# (.+)/);
+    const h2 = line.match(/^## (.+)/);
+    if (top) part = top[1]!.trim();
+    if (h2 || top) {
+      if (current) sections.push(current);
+      const title = (h2 ?? top)![1]!.trim();
+      const version = title.match(/^v?(\d+\.\d+\.\d+)/)?.[1] ?? (/^unreleased/i.test(title) ? 'unreleased' : undefined);
+      current = { title: h2 && part && !version ? `${part}: ${title}` : title, version, body: line + '\n' };
+      continue;
+    }
+    if (current) current.body += line + '\n';
+  }
+  if (current) sections.push(current);
+  return sections.filter((s) => s.body.trim().split('\n').length > 1);
+}
+function compareVersions(a: string, b: string): number {
+  const pa = a.split('.').map(Number);
+  const pb = b.split('.').map(Number);
+  for (let i = 0; i < 3; i++) if ((pa[i] ?? 0) !== (pb[i] ?? 0)) return (pa[i] ?? 0) - (pb[i] ?? 0);
+  return 0;
+}
+
 function cssVar(v: { name: string; defaultValue?: string }) {
   return `- \`${v.name}\`${v.defaultValue ? `: \`${v.defaultValue}\`` : ''}`;
 }
@@ -140,7 +530,7 @@ function componentPrefixList(components: ComponentData[]): string {
 const server = new Server(
   {
     name: 'ship-ui-mcp',
-    version: '1.0.0',
+    version: PACKAGE_VERSION,
   },
   {
     capabilities: {
@@ -160,17 +550,15 @@ server.setRequestHandler(ListResourcesRequestSchema, async () => {
     resources: components.map((c) => ({
       uri: `ship-ui://components/${c.selector}`,
       name: c.name,
-      description: `ShipUI Component: ${c.selector}`,
+      description: c.description ?? `ShipUI ${c.kind ?? 'component'}: ${c.selector}`,
       mimeType: 'application/json',
     })),
   };
 });
 
 server.setRequestHandler(ReadResourceRequestSchema, async (request) => {
-  const components = loadData();
-  const uri = new URL(request.params.uri);
-  const selector = uri.pathname.split('/').pop();
-  const component = components.find((c) => c.selector === selector);
+  const selector = decodeURIComponent(request.params.uri.replace(/^ship-ui:\/\/components\//, ''));
+  const component = findComponent(selector);
 
   if (!component) {
     throw new Error(`Component ${selector} not found`);
@@ -195,24 +583,91 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
     tools: [
       {
         name: 'search_components',
-        description: 'Search for ShipUI components by name or selector',
+        description:
+          'Search ShipUI components, directives and services. Scores selector, name, docs keywords, description, input names and CSS variables; understands common synonyms (dropdown, modal, toast, sidebar, date picker, autocomplete, …) and small typos. Returns the best matches first with what they matched on.',
         inputSchema: {
           type: 'object',
           properties: {
-            query: { type: 'string', description: 'Search query' },
+            query: { type: 'string', description: 'What you are looking for, e.g. "date picker", "modal", "sh-select"' },
+            limit: { type: 'number', description: 'Maximum results (default 10, max 50)' },
+            kind: { type: 'string', enum: ['component', 'directive', 'service'], description: 'Only this kind' },
+            package: { type: 'string', description: 'Only entries whose package contains this, e.g. "ship-block"' },
           },
           required: ['query'],
         },
       },
       {
         name: 'get_component_details',
-        description: 'Get full details of a component including examples and css variables',
+        description:
+          'Get a component\'s import, description, docs usage notes, inputs/outputs/methods and CSS variables. Accepts any form of the name: sh-select, select, ShipSelect, [shButton], shButton. Examples are listed by name; fetch their source with get_component_examples.',
         inputSchema: {
           type: 'object',
           properties: {
-            selector: { type: 'string', description: 'Component selector (e.g. sh-button)' },
+            selector: { type: 'string', description: 'Selector, class name or bare name (e.g. sh-select, ShipSelect, button)' },
+            sections: {
+              type: 'array',
+              items: { type: 'string', enum: ['api', 'css', 'examples', 'usage'] },
+              description: 'Limit the response to these parts (default: all)',
+            },
           },
           required: ['selector'],
+        },
+      },
+      {
+        name: 'get_component_examples',
+        description: 'Get the HTML and TypeScript source of a component\'s docs examples (all of them, or one by name).',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            selector: { type: 'string', description: 'Selector, class name or bare name' },
+            name: { type: 'string', description: 'Example name from get_component_details (optional)' },
+          },
+          required: ['selector'],
+        },
+      },
+      {
+        name: 'list_components',
+        description: 'List every ShipUI component, directive and service, grouped by package (entry point), with a one-line summary.',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            kind: { type: 'string', enum: ['component', 'directive', 'service'], description: 'Only this kind' },
+            package: { type: 'string', description: 'Only packages containing this, e.g. "ship-layout"' },
+          },
+        },
+      },
+      {
+        name: 'search_css_variables',
+        description:
+          'Find CSS custom properties with their compiled default values: by component (all of its variables) and/or by a query matched against variable names (e.g. "bg-h", "radius", "pad").',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            query: { type: 'string', description: 'Part of a variable name or a word like radius, padding, shadow' },
+            component: { type: 'string', description: 'Selector, class name or bare name; "global" for design tokens, "sheet" for the sheet skin' },
+            limit: { type: 'number', description: 'Maximum results (default 50)' },
+          },
+        },
+      },
+      {
+        name: 'get_ship_config',
+        description:
+          'Get the ShipConfig interface (provided with the SHIP_CONFIG injection token): every key with its type and docs, and which component inputs take their default from it.',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            key: { type: 'string', description: 'Only this top-level key, e.g. "button" (optional)' },
+          },
+        },
+      },
+      {
+        name: 'get_migration_guide',
+        description: 'Get the ShipUI migration guide (MIGRATION.md), optionally only the sections that apply when upgrading from a version.',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            fromVersion: { type: 'string', description: 'The version you are upgrading from, e.g. "0.25.3" (optional)' },
+          },
         },
       },
       {
@@ -256,53 +711,134 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
   const { name, arguments: args } = request.params;
 
   if (name === 'search_components') {
-    const { query } = args as { query: string };
-    const results = components.filter((c) => {
-      const q = query.toLowerCase();
-      return (
-        c.name.toLowerCase().includes(q) ||
-        c.selector.toLowerCase().includes(q) ||
-        c.keywords?.some((k) => k.toLowerCase().includes(q))
-      );
-    });
-    return {
-      content: [
-        {
-          type: 'text',
-          text: JSON.stringify(
-            results.map((c) => ({
-              name: c.name,
-              selector: c.selector,
-              kind: c.kind,
-              package: c.package,
-              description: c.description?.split('\n')[0],
-              keywords: c.keywords,
-            })),
-            null,
-            2
-          ),
-        },
-      ],
-    };
+    const { query, limit, kind, package: pkg } = args as { query: string; limit?: number; kind?: string; package?: string };
+    const hits = searchComponents(query ?? '', { limit, kind, package: pkg });
+    return json(
+      hits.map((h) => ({
+        selector: h.component.selector,
+        name: h.component.name,
+        kind: h.component.kind,
+        package: h.component.package,
+        description: h.component.description?.split('\n')[0],
+        score: Math.round(h.score),
+        matchedOn: h.matchedOn,
+      }))
+    );
   }
 
   if (name === 'get_component_details') {
-    const { selector } = args as { selector: string };
-    const component = components.find((c) => c.selector === selector);
-    if (!component) {
-      return {
-        isError: true,
-        content: [{ type: 'text', text: `Component ${selector} not found` }],
-      };
+    const { selector, sections } = args as { selector: string; sections?: Section[] };
+    const component = findComponent(selector ?? '');
+    if (!component) return notFound(selector);
+    const wanted = sections?.filter((s) => (SECTIONS as readonly string[]).includes(s));
+    return json(componentDetails(component, wanted?.length ? wanted : SECTIONS));
+  }
+
+  if (name === 'get_component_examples') {
+    const { selector, name: exampleName } = args as { selector: string; name?: string };
+    const component = findComponent(selector ?? '');
+    if (!component) return notFound(selector);
+    const examples = withExamples(component).examples;
+    if (!examples.length) return text(`${component.selector} has no docs examples.`);
+    if (exampleName) {
+      const ex = examples.find((e) => e.name === exampleName) ?? examples.find((e) => e.name.includes(exampleName));
+      if (!ex) {
+        return {
+          isError: true,
+          content: [{ type: 'text', text: `No example "${exampleName}" for ${component.selector}. Available: ${examples.map((e) => e.name).join(', ')}` }],
+        };
+      }
+      return json(ex);
     }
-    return {
-      content: [
-        {
-          type: 'text',
-          text: JSON.stringify(withExamples(component), null, 2),
-        },
-      ],
+    return json(examples);
+  }
+
+  if (name === 'list_components') {
+    const { kind, package: pkg } = (args ?? {}) as { kind?: string; package?: string };
+    const groups = new Map<string, string[]>();
+    for (const c of components) {
+      if (c.selector === 'global-variables' || c.selector === 'sheet-variables') continue;
+      if (kind && c.kind !== kind) continue;
+      const group = c.package ?? '@ship-ui/core';
+      if (pkg && !group.includes(pkg)) continue;
+      if (!groups.has(group)) groups.set(group, []);
+      const summary = c.description?.split('\n')[0];
+      groups.get(group)!.push(`- \`${c.selector}\` ${c.name} (${c.kind})${summary ? `: ${summary}` : ''}`);
+    }
+    const body = [...groups]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([group, lines]) => `## ${group}\n${lines.join('\n')}`)
+      .join('\n\n');
+    return text(body || 'No components match.');
+  }
+
+  if (name === 'search_css_variables') {
+    const { query, component: comp, limit } = (args ?? {}) as { query?: string; component?: string; limit?: number };
+    let scope = components;
+    if (comp) {
+      const alias: Record<string, string> = { global: 'global-variables', tokens: 'global-variables', sheet: 'sheet-variables' };
+      const found = findComponent(alias[comp.toLowerCase()] ?? comp);
+      if (!found) return notFound(comp);
+      scope = [found];
+    }
+    const words = tokens(query ?? '');
+    const aliases: Record<string, string[]> = {
+      radius: ['br', 'shape'],
+      padding: ['p', 'px', 'py', 'pad'],
+      spacing: ['space', 'gap', 'pad'],
+      shadow: ['bs', 'box-shadow'],
+      background: ['bg'],
+      color: ['c', 'color'],
+      border: ['b', 'bc', 'bw', 'border'],
+      hover: ['h'],
+      width: ['w'],
+      height: ['h'],
+      font: ['f', 'font'],
     };
+    const matches = (v: string) => {
+      if (!words.length) return true;
+      const parts = v.slice(2).split('-');
+      return words.every((w) => v.includes(w) || (aliases[w] ?? []).some((a) => parts.includes(a) || v.includes(`-${a}-`)));
+    };
+    const rows = scope.flatMap((c) =>
+      c.cssVariables.filter((v) => matches(v.name.toLowerCase())).map((v) => ({ component: c.selector, name: v.name, defaultValue: v.defaultValue }))
+    );
+    const max = Math.max(1, Math.min(limit ?? 50, 500));
+    return json({ total: rows.length, results: rows.slice(0, max) });
+  }
+
+  if (name === 'get_ship_config') {
+    const config = loadConfig();
+    if (!config) return { isError: true, content: [{ type: 'text', text: 'ShipConfig data not found.' }] };
+    const { key } = (args ?? {}) as { key?: string };
+    const keys = key ? config.keys.filter((k) => k.name.toLowerCase() === key.toLowerCase()) : config.keys;
+    if (key && !keys.length) {
+      return { isError: true, content: [{ type: 'text', text: `ShipConfig has no key "${key}". Keys: ${config.keys.map((k) => k.name).join(', ')}` }] };
+    }
+    const usedTypes = new Set(keys.map((k) => k.type.replace(/[^\w]/g, '')));
+    const interfaces = Object.fromEntries(Object.entries(config.interfaces).filter(([n]) => n !== 'ShipConfig' && usedTypes.has(n)));
+    return json({
+      usage:
+        "Provide it once at bootstrap: `providers: [{ provide: SHIP_CONFIG, useValue: { button: { variant: 'raised' } } }]` (import SHIP_CONFIG from '@ship-ui/core'). Component inputs left unset fall back to the key listed in usedBy.",
+      source: config.file,
+      keys,
+      interfaces,
+    });
+  }
+
+  if (name === 'get_migration_guide') {
+    const sections = migrationSections();
+    if (!sections) return { isError: true, content: [{ type: 'text', text: 'MIGRATION.md not found.' }] };
+    const { fromVersion } = (args ?? {}) as { fromVersion?: string };
+    const from = fromVersion?.match(/\d+\.\d+\.\d+/)?.[0];
+    if (fromVersion && !from) return { isError: true, content: [{ type: 'text', text: `"${fromVersion}" is not a version like 0.25.3.` }] };
+    const picked = from
+      ? sections.filter((s) => s.version === 'unreleased' || (s.version && compareVersions(s.version, from) > 0))
+      : sections;
+    const header = from
+      ? `# Migrating from ${from} to ${PACKAGE_VERSION}\n\n${picked.length ? '' : 'No versioned migration notes apply.\n'}`
+      : `# ShipUI migration guide (current version ${PACKAGE_VERSION})\n\n`;
+    return text(header + picked.map((s) => s.body.trim()).join('\n\n'));
   }
 
   if (name === 'get_setup_instructions') {
@@ -631,9 +1167,9 @@ server.setRequestHandler(GetPromptRequestSchema, async (request) => {
   const { name, arguments: args } = request.params;
 
   if (name === 'use_component') {
-    const selector = args?.selector;
+    const selector = args?.selector ?? '';
     const context = args?.context || 'a new feature';
-    const component = components.find((c) => c.selector === selector);
+    const component = findComponent(selector);
 
     if (!component) {
       throw new Error(`Component ${selector} not found`);
@@ -655,7 +1191,7 @@ Import:
 
 Description:
 ${component.description || 'No description available'}
-
+${component.usage ? `\nUsage notes:\n${component.usage}\n` : ''}
 Keywords:
 ${component.keywords?.join(', ') || 'None'}
 
