@@ -12,6 +12,7 @@ import {
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { formatReport, validateTemplate } from '../projects/ship-ui/bin/src/validate-template';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -38,6 +39,10 @@ interface ComponentData {
   /** Docs site route, e.g. `/selects`. */
   docs?: string;
   keywords?: string[];
+  /** `<ng-content select>` values: where projected children go. */
+  slots?: string[];
+  /** Attributes the component looks for on its children, e.g. `sort-handle`. */
+  markers?: string[];
   inputs: {
     name: string;
     type: string;
@@ -156,13 +161,16 @@ function findComponent(query: string): ComponentData | undefined {
   const lower = q.toLowerCase();
   const exact =
     components.find((c) => c.selector === q) ??
-    components.find((c) => c.selector.toLowerCase() === lower || c.selectorAliases?.some((a) => a.toLowerCase() === lower)) ??
+    components.find(
+      (c) => c.selector.toLowerCase() === lower || c.selectorAliases?.some((a) => a.toLowerCase() === lower)
+    ) ??
     components.find((c) => c.name.toLowerCase() === lower);
   if (exact) return exact;
   const key = lookupKey(q);
   if (!key) return undefined;
   const byKey = components.filter(
-    (c) => lookupKey(c.selector) === key || lookupKey(c.name) === key || c.selectorAliases?.some((a) => lookupKey(a) === key)
+    (c) =>
+      lookupKey(c.selector) === key || lookupKey(c.name) === key || c.selectorAliases?.some((a) => lookupKey(a) === key)
   );
   if (byKey.length) return byKey.sort((a, b) => entryRank(a) - entryRank(b))[0];
   const synonym = SYNONYMS[lower] ?? SYNONYMS[key];
@@ -302,7 +310,8 @@ function editDistance(a: string, b: string, max: number): number {
     for (let j = 1; j <= b.length; j++) {
       const cost = a[i - 1] === b[j - 1] ? 0 : 1;
       d[i]![j] = Math.min(d[i - 1]![j]! + 1, d[i]![j - 1]! + 1, d[i - 1]![j - 1]! + cost);
-      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i]![j] = Math.min(d[i]![j]!, d[i - 2]![j - 2]! + 1);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1])
+        d[i]![j] = Math.min(d[i]![j]!, d[i - 2]![j - 2]! + 1);
     }
   }
   return d[a.length]![b.length]!;
@@ -336,14 +345,18 @@ function queryTerms(query: string): { term: string; weight: number; via?: string
   if (words.length > 1) add(words.join(''), 1);
   for (const w of words) add(w, words.length > 1 ? 0.6 : 1);
   for (const key of new Set([phrase, words.join(''), ...words])) {
-    for (const stem of SYNONYMS[key] ?? []) add(stem.replace(/-/g, ''), key === phrase || key === words.join('') ? 0.95 : 0.55, key);
+    for (const stem of SYNONYMS[key] ?? [])
+      add(stem.replace(/-/g, ''), key === phrase || key === words.join('') ? 0.95 : 0.55, key);
     // plural → singular ("selects", "dialogs")
     if (key.length > 4 && key.endsWith('s')) add(key.slice(0, -1), words.length > 1 ? 0.55 : 0.9);
   }
   return [...terms.values()];
 }
 
-function scoreComponent(c: ComponentData, terms: ReturnType<typeof queryTerms>): { score: number; matchedOn: Set<string> } {
+function scoreComponent(
+  c: ComponentData,
+  terms: ReturnType<typeof queryTerms>
+): { score: number; matchedOn: Set<string> } {
   const stem = lookupKey(c.selector);
   const stemParts = tokens(c.selector.replace(/([a-z0-9])([A-Z])/g, '$1-$2')).filter((t) => t !== 'sh' && t !== 'ship');
   const nameParts = tokens(c.name.replace(/([a-z0-9])([A-Z])/g, '$1 $2')).filter((t) => t !== 'ship');
@@ -406,7 +419,7 @@ function importLine(c: ComponentData): string | undefined {
   return `import { ${c.name} } from '${c.package ?? '@ship-ui/core'}';`;
 }
 
-const SECTIONS = ['api', 'css', 'examples', 'usage'] as const;
+const SECTIONS = ['api', 'slots', 'css', 'examples', 'usage'] as const;
 type Section = (typeof SECTIONS)[number];
 
 /** Component details; examples are listed by name (full source comes from get_component_examples). */
@@ -424,12 +437,31 @@ function componentDetails(c: ComponentData, sections: readonly Section[] = SECTI
     description: c.description,
     keywords: c.keywords,
     ...(has('usage') && c.usage ? { usage: c.usage } : {}),
+    ...(has('slots') && (c.slots || c.markers)
+      ? {
+          ...(c.slots
+            ? {
+                slots: c.slots,
+                slotsHint:
+                  'Content projection: a child matching one of these CSS selectors goes to that spot (e.g. <sh-icon prefix>, <span footer>); other children are the main content.',
+              }
+            : {}),
+          ...(c.markers
+            ? {
+                markers: c.markers,
+                markersHint: 'Attributes this component looks for on its children (e.g. a drag handle).',
+              }
+            : {}),
+        }
+      : {}),
     ...(has('api') ? { inputs: c.inputs, outputs: c.outputs, methods: c.methods } : {}),
     ...(has('css') ? { cssVariables: c.cssVariables } : {}),
     ...(has('examples')
       ? {
           examples: c.examples.map((e) => e.name),
-          ...(c.examples.length ? { examplesHint: `get_component_examples { selector: "${c.selector}", name } returns the source.` } : {}),
+          ...(c.examples.length
+            ? { examplesHint: `get_component_examples { selector: "${c.selector}", name } returns the source.` }
+            : {}),
         }
       : {}),
   };
@@ -579,131 +611,155 @@ server.setRequestHandler(ReadResourceRequestSchema, async (request) => {
  * Tools: SEARCH, GET_USAGE, SETUP, DESIGN_TOKENS, ABBREVIATIONS, ICONS
  */
 server.setRequestHandler(ListToolsRequestSchema, async () => {
-  return {
-    tools: [
-      {
-        name: 'search_components',
-        description:
-          'Search ShipUI components, directives and services. Scores selector, name, docs keywords, description, input names and CSS variables; understands common synonyms (dropdown, modal, toast, sidebar, date picker, autocomplete, …) and small typos. Returns the best matches first with what they matched on.',
-        inputSchema: {
-          type: 'object',
-          properties: {
-            query: { type: 'string', description: 'What you are looking for, e.g. "date picker", "modal", "sh-select"' },
-            limit: { type: 'number', description: 'Maximum results (default 10, max 50)' },
-            kind: { type: 'string', enum: ['component', 'directive', 'service'], description: 'Only this kind' },
-            package: { type: 'string', description: 'Only entries whose package contains this, e.g. "ship-block"' },
-          },
-          required: ['query'],
+  // Every tool only reads the bundled data.
+  const tools = [
+    {
+      name: 'search_components',
+      description:
+        'Search ShipUI components, directives and services. Scores selector, name, docs keywords, description, input names and CSS variables; understands common synonyms (dropdown, modal, toast, sidebar, date picker, autocomplete, …) and small typos. Returns the best matches first with what they matched on.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          query: { type: 'string', description: 'What you are looking for, e.g. "date picker", "modal", "sh-select"' },
+          limit: { type: 'number', description: 'Maximum results (default 10, max 50)' },
+          kind: { type: 'string', enum: ['component', 'directive', 'service'], description: 'Only this kind' },
+          package: { type: 'string', description: 'Only entries whose package contains this, e.g. "ship-block"' },
         },
+        required: ['query'],
       },
-      {
-        name: 'get_component_details',
-        description:
-          'Get a component\'s import, description, docs usage notes, inputs/outputs/methods and CSS variables. Accepts any form of the name: sh-select, select, ShipSelect, [shButton], shButton. Examples are listed by name; fetch their source with get_component_examples.',
-        inputSchema: {
-          type: 'object',
-          properties: {
-            selector: { type: 'string', description: 'Selector, class name or bare name (e.g. sh-select, ShipSelect, button)' },
-            sections: {
-              type: 'array',
-              items: { type: 'string', enum: ['api', 'css', 'examples', 'usage'] },
-              description: 'Limit the response to these parts (default: all)',
-            },
+    },
+    {
+      name: 'get_component_details',
+      description:
+        "Get a component's import, description, docs usage notes, slots (where projected children go, e.g. [prefix], [footer]), inputs/outputs/methods and CSS variables. Accepts any form of the name: sh-select, select, ShipSelect, [shButton], shButton. Examples are listed by name; fetch their source with get_component_examples.",
+      inputSchema: {
+        type: 'object',
+        properties: {
+          selector: {
+            type: 'string',
+            description: 'Selector, class name or bare name (e.g. sh-select, ShipSelect, button)',
           },
-          required: ['selector'],
-        },
-      },
-      {
-        name: 'get_component_examples',
-        description: 'Get the HTML and TypeScript source of a component\'s docs examples (all of them, or one by name).',
-        inputSchema: {
-          type: 'object',
-          properties: {
-            selector: { type: 'string', description: 'Selector, class name or bare name' },
-            name: { type: 'string', description: 'Example name from get_component_details (optional)' },
-          },
-          required: ['selector'],
-        },
-      },
-      {
-        name: 'list_components',
-        description: 'List every ShipUI component, directive and service, grouped by package (entry point), with a one-line summary.',
-        inputSchema: {
-          type: 'object',
-          properties: {
-            kind: { type: 'string', enum: ['component', 'directive', 'service'], description: 'Only this kind' },
-            package: { type: 'string', description: 'Only packages containing this, e.g. "ship-layout"' },
+          sections: {
+            type: 'array',
+            items: { type: 'string', enum: ['api', 'slots', 'css', 'examples', 'usage'] },
+            description: 'Limit the response to these parts (default: all)',
           },
         },
+        required: ['selector'],
       },
-      {
-        name: 'search_css_variables',
-        description:
-          'Find CSS custom properties with their compiled default values: by component (all of its variables) and/or by a query matched against variable names (e.g. "bg-h", "radius", "pad").',
-        inputSchema: {
-          type: 'object',
-          properties: {
-            query: { type: 'string', description: 'Part of a variable name or a word like radius, padding, shadow' },
-            component: { type: 'string', description: 'Selector, class name or bare name; "global" for design tokens, "sheet" for the sheet skin' },
-            limit: { type: 'number', description: 'Maximum results (default 50)' },
+    },
+    {
+      name: 'validate_template',
+      description:
+        "Check an Angular template that uses ShipUI before you finish: unknown sh-* elements and sh* directives, unknown or removed inputs, values outside an input's options (variant, color, size…), missing required inputs, [(x)] on inputs that are not models, and attributes that are neither inputs nor slots. Pass the component's TypeScript too to check that every ShipUI class is in imports. Returns errors and warnings with line numbers and fixes.",
+      inputSchema: {
+        type: 'object',
+        properties: {
+          html: { type: 'string', description: 'The template (HTML file content or the inline template string)' },
+          ts: { type: 'string', description: 'The component TypeScript, to check imports (optional)' },
+        },
+        required: ['html'],
+      },
+    },
+    {
+      name: 'get_component_examples',
+      description: "Get the HTML and TypeScript source of a component's docs examples (all of them, or one by name).",
+      inputSchema: {
+        type: 'object',
+        properties: {
+          selector: { type: 'string', description: 'Selector, class name or bare name' },
+          name: { type: 'string', description: 'Example name from get_component_details (optional)' },
+        },
+        required: ['selector'],
+      },
+    },
+    {
+      name: 'list_components',
+      description:
+        'List every ShipUI component, directive and service, grouped by package (entry point), with a one-line summary.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          kind: { type: 'string', enum: ['component', 'directive', 'service'], description: 'Only this kind' },
+          package: { type: 'string', description: 'Only packages containing this, e.g. "ship-layout"' },
+        },
+      },
+    },
+    {
+      name: 'search_css_variables',
+      description:
+        'Find CSS custom properties with their compiled default values: by component (all of its variables) and/or by a query matched against variable names (e.g. "bg-h", "radius", "pad").',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          query: { type: 'string', description: 'Part of a variable name or a word like radius, padding, shadow' },
+          component: {
+            type: 'string',
+            description: 'Selector, class name or bare name; "global" for design tokens, "sheet" for the sheet skin',
           },
+          limit: { type: 'number', description: 'Maximum results (default 50)' },
         },
       },
-      {
-        name: 'get_ship_config',
-        description:
-          'Get the ShipConfig interface (provided with the SHIP_CONFIG injection token): every key with its type and docs, and which component inputs take their default from it.',
-        inputSchema: {
-          type: 'object',
-          properties: {
-            key: { type: 'string', description: 'Only this top-level key, e.g. "button" (optional)' },
-          },
+    },
+    {
+      name: 'get_ship_config',
+      description:
+        'Get the ShipConfig interface (provided with the SHIP_CONFIG injection token): every key with its type and docs, and which component inputs take their default from it.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          key: { type: 'string', description: 'Only this top-level key, e.g. "button" (optional)' },
         },
       },
-      {
-        name: 'get_migration_guide',
-        description: 'Get the ShipUI migration guide (MIGRATION.md), optionally only the sections that apply when upgrading from a version.',
-        inputSchema: {
-          type: 'object',
-          properties: {
-            fromVersion: { type: 'string', description: 'The version you are upgrading from, e.g. "0.25.3" (optional)' },
-          },
+    },
+    {
+      name: 'get_migration_guide',
+      description:
+        'Get the ShipUI migration guide (MIGRATION.md), optionally only the sections that apply when upgrading from a version.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          fromVersion: { type: 'string', description: 'The version you are upgrading from, e.g. "0.25.3" (optional)' },
         },
       },
-      {
-        name: 'get_setup_instructions',
-        description: 'Get step-by-step setup and installation instructions for ShipUI in an Angular 19+ project',
-        inputSchema: {
-          type: 'object',
-          properties: {},
-        },
+    },
+    {
+      name: 'get_setup_instructions',
+      description: 'Get step-by-step setup and installation instructions for ShipUI in an Angular 19+ project',
+      inputSchema: {
+        type: 'object',
+        properties: {},
       },
-      {
-        name: 'get_design_tokens',
-        description: 'Get a comprehensive guide on ShipUI design tokens including Radix 1-12 colors, typography, shapes, and utility classes',
-        inputSchema: {
-          type: 'object',
-          properties: {},
-        },
+    },
+    {
+      name: 'get_design_tokens',
+      description:
+        'Get a comprehensive guide on ShipUI design tokens including Radix 1-12 colors, typography, shapes, and utility classes',
+      inputSchema: {
+        type: 'object',
+        properties: {},
       },
-      {
-        name: 'get_css_variable_abbreviations',
-        description: 'Get the complete cheat sheet for minified CSS variables and abbreviations used in ShipUI components (e.g. --btn-px, --sheet-bg-h)',
-        inputSchema: {
-          type: 'object',
-          properties: {},
-        },
+    },
+    {
+      name: 'get_css_variable_abbreviations',
+      description:
+        'Get the complete cheat sheet for minified CSS variables and abbreviations used in ShipUI components (e.g. --btn-px, --sheet-bg-h)',
+      inputSchema: {
+        type: 'object',
+        properties: {},
       },
-      {
-        name: 'get_icon_guide',
-        description: 'Get the setup and usage instructions for custom icon subsetting with Phosphor Icons and ship-fg CLI',
-        inputSchema: {
-          type: 'object',
-          properties: {},
-        },
+    },
+    {
+      name: 'get_icon_guide',
+      description:
+        'Get the setup and usage instructions for custom icon subsetting with Phosphor Icons and ship-fg CLI',
+      inputSchema: {
+        type: 'object',
+        properties: {},
       },
-    ],
-  };
+    },
+  ];
+  return { tools: tools.map((t) => ({ ...t, annotations: { readOnlyHint: true, openWorldHint: false } })) };
 });
 
 server.setRequestHandler(CallToolRequestSchema, async (request) => {
@@ -711,7 +767,12 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
   const { name, arguments: args } = request.params;
 
   if (name === 'search_components') {
-    const { query, limit, kind, package: pkg } = args as { query: string; limit?: number; kind?: string; package?: string };
+    const {
+      query,
+      limit,
+      kind,
+      package: pkg,
+    } = args as { query: string; limit?: number; kind?: string; package?: string };
     const hits = searchComponents(query ?? '', { limit, kind, package: pkg });
     return json(
       hits.map((h) => ({
@@ -734,6 +795,20 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
     return json(componentDetails(component, wanted?.length ? wanted : SECTIONS));
   }
 
+  if (name === 'validate_template') {
+    const { html, ts } = args as { html: string; ts?: string };
+    if (!html?.trim()) return { isError: true, content: [{ type: 'text', text: 'Pass the template in "html".' }] };
+    const report = validateTemplate(html, components, { ts });
+    const summary = report.valid
+      ? `No errors${report.warnings.length ? `, ${report.warnings.length} warning(s)` : ''}.`
+      : `${report.errors.length} error(s), ${report.warnings.length} warning(s).`;
+    const body = formatReport(report);
+    const imports = report.used.length
+      ? `\n\nShipUI used: ${report.used.map((u) => `${u.name} (${u.package})`).join(', ')}`
+      : '';
+    return text(`${summary}${body ? `\n\n${body}` : ''}${imports}`);
+  }
+
   if (name === 'get_component_examples') {
     const { selector, name: exampleName } = args as { selector: string; name?: string };
     const component = findComponent(selector ?? '');
@@ -745,7 +820,12 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       if (!ex) {
         return {
           isError: true,
-          content: [{ type: 'text', text: `No example "${exampleName}" for ${component.selector}. Available: ${examples.map((e) => e.name).join(', ')}` }],
+          content: [
+            {
+              type: 'text',
+              text: `No example "${exampleName}" for ${component.selector}. Available: ${examples.map((e) => e.name).join(', ')}`,
+            },
+          ],
         };
       }
       return json(ex);
@@ -776,7 +856,11 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
     const { query, component: comp, limit } = (args ?? {}) as { query?: string; component?: string; limit?: number };
     let scope = components;
     if (comp) {
-      const alias: Record<string, string> = { global: 'global-variables', tokens: 'global-variables', sheet: 'sheet-variables' };
+      const alias: Record<string, string> = {
+        global: 'global-variables',
+        tokens: 'global-variables',
+        sheet: 'sheet-variables',
+      };
       const found = findComponent(alias[comp.toLowerCase()] ?? comp);
       if (!found) return notFound(comp);
       scope = [found];
@@ -798,10 +882,14 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
     const matches = (v: string) => {
       if (!words.length) return true;
       const parts = v.slice(2).split('-');
-      return words.every((w) => v.includes(w) || (aliases[w] ?? []).some((a) => parts.includes(a) || v.includes(`-${a}-`)));
+      return words.every(
+        (w) => v.includes(w) || (aliases[w] ?? []).some((a) => parts.includes(a) || v.includes(`-${a}-`))
+      );
     };
     const rows = scope.flatMap((c) =>
-      c.cssVariables.filter((v) => matches(v.name.toLowerCase())).map((v) => ({ component: c.selector, name: v.name, defaultValue: v.defaultValue }))
+      c.cssVariables
+        .filter((v) => matches(v.name.toLowerCase()))
+        .map((v) => ({ component: c.selector, name: v.name, defaultValue: v.defaultValue }))
     );
     const max = Math.max(1, Math.min(limit ?? 50, 500));
     return json({ total: rows.length, results: rows.slice(0, max) });
@@ -813,10 +901,17 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
     const { key } = (args ?? {}) as { key?: string };
     const keys = key ? config.keys.filter((k) => k.name.toLowerCase() === key.toLowerCase()) : config.keys;
     if (key && !keys.length) {
-      return { isError: true, content: [{ type: 'text', text: `ShipConfig has no key "${key}". Keys: ${config.keys.map((k) => k.name).join(', ')}` }] };
+      return {
+        isError: true,
+        content: [
+          { type: 'text', text: `ShipConfig has no key "${key}". Keys: ${config.keys.map((k) => k.name).join(', ')}` },
+        ],
+      };
     }
     const usedTypes = new Set(keys.map((k) => k.type.replace(/[^\w]/g, '')));
-    const interfaces = Object.fromEntries(Object.entries(config.interfaces).filter(([n]) => n !== 'ShipConfig' && usedTypes.has(n)));
+    const interfaces = Object.fromEntries(
+      Object.entries(config.interfaces).filter(([n]) => n !== 'ShipConfig' && usedTypes.has(n))
+    );
     return json({
       usage:
         "Provide it once at bootstrap: `providers: [{ provide: SHIP_CONFIG, useValue: { button: { variant: 'raised' } } }]` (import SHIP_CONFIG from '@ship-ui/core'). Component inputs left unset fall back to the key listed in usedBy.",
@@ -831,7 +926,8 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
     if (!sections) return { isError: true, content: [{ type: 'text', text: 'MIGRATION.md not found.' }] };
     const { fromVersion } = (args ?? {}) as { fromVersion?: string };
     const from = fromVersion?.match(/\d+\.\d+\.\d+/)?.[0];
-    if (fromVersion && !from) return { isError: true, content: [{ type: 'text', text: `"${fromVersion}" is not a version like 0.25.3.` }] };
+    if (fromVersion && !from)
+      return { isError: true, content: [{ type: 'text', text: `"${fromVersion}" is not a version like 0.25.3.` }] };
     const picked = from
       ? sections.filter((s) => s.version === 'unreleased' || (s.version && compareVersions(s.version, from) > 0))
       : sections;
@@ -1175,7 +1271,10 @@ server.setRequestHandler(GetPromptRequestSchema, async (request) => {
       throw new Error(`Component ${selector} not found`);
     }
 
-    const example = withExamples(component).examples[0] || { html: '<!-- No example available -->', ts: '// No example available' };
+    const example = withExamples(component).examples[0] || {
+      html: '<!-- No example available -->',
+      ts: '// No example available',
+    };
 
     return {
       messages: [
@@ -1287,7 +1386,6 @@ Rules:
 - Every layout takes \`variant="type-b" | "type-c"\` (see get_component_details); a project default is set in ShipConfig, e.g. \`{ layoutSection: { variant: 'type-b' } }\`, so omit \`variant\` unless the page needs a specific one.
 - \`<sh-lo-page size="small">\` for forms and settings, default for most pages, \`large\` for dense dashboards. Settings pages are \`sh-lo-page size="small"\` → \`sh-lo-section\`s → \`sh-card\` containing \`sh-lo-setting\`s.
 - App chrome (sidebar navigation) is \`<sh-sidenav>\`; the \`<sh-lo-page>\` goes in its main content.`,
-
           },
         },
       ],

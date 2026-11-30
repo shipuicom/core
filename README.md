@@ -136,38 +136,47 @@ the old behaviour, or `valueSync="blur"` to update only on blur.
 
 ShipUI comes with built-in tools to enhance your development workflow through AI and IDE integrations.
 
+### Set up AI agents
+
+One command registers the ShipUI MCP server for Claude Code, Cursor and VS Code, and writes short ShipUI rules to `AGENTS.md`, `CLAUDE.md` and a Cursor rule. Existing files are merged; running it again only updates the ShipUI parts.
+
+```sh
+npx -y -p @ship-ui/core ship-ai init
+npx -y -p @ship-ui/core ship-ai init --only claude,cursor --dry-run
+```
+
 ### Model Context Protocol (MCP)
 
-ShipUI includes an MCP server that allows AI agents (like Cursor, Claude Desktop, or custom tools) to understand and correctly use ShipUI components.
+The MCP server gives AI agents every component with its import, inputs, outputs, slots, CSS variables and docs examples. Its tools: `search_components` (understands synonyms and typos), `list_components`, `get_component_details`, `get_component_examples`, `validate_template`, `search_css_variables`, `get_ship_config`, `get_migration_guide`, `get_setup_instructions`, `get_design_tokens`, `get_css_variable_abbreviations` and `get_icon_guide`.
 
-#### Setup in Editors
+To add it by hand, the command is `npx -y -p @ship-ui/core ship-mcp`:
 
-To use ShipUI with your favorite AI-powered editor, add the following configuration:
-
-**Command:** `npx @ship-ui/core ship-mcp`
-
-- **Cursor**:
-  1. Go to **Settings** > **Models** > **MCP**.
-  2. Click **+ Add new MCP server**.
-  3. Name: `ShipUI`, Type: `command`, Command: `npx @ship-ui/core ship-mcp`.
-- **Antigravity**:
-  1. Open your workspace or global configuration.
-  2. Add `@ship-ui/core` to your `mcpServers` list or run with `npx @ship-ui/core ship-mcp`.
-- **Claude Desktop**:
-  Add to your `claude_desktop_config.json`:
+- **Claude Code**: `claude mcp add ship-ui -- npx -y -p @ship-ui/core ship-mcp`
+- **Cursor**: **Settings** > **Models** > **MCP** > **+ Add new MCP server**, type `command`, command `npx -y -p @ship-ui/core ship-mcp`.
+- **VS Code** (`.vscode/mcp.json`):
+  ```json
+  {
+    "servers": {
+      "ship-ui": { "type": "stdio", "command": "npx", "args": ["-y", "-p", "@ship-ui/core", "ship-mcp"] }
+    }
+  }
+  ```
+- **Claude Desktop, Antigravity and other clients** (`mcpServers`):
   ```json
   "mcpServers": {
     "ship-ui": {
       "command": "npx",
-      "args": ["-y", "@ship-ui/core", "ship-mcp"]
+      "args": ["-y", "-p", "@ship-ui/core", "ship-mcp"]
     }
   }
   ```
 
-To manually verify the server is working:
+### Checking templates
+
+`validate_template` (MCP) and `ship-lint` (CLI) check Angular templates for unknown `sh-*` elements and `sh*` directives, unknown or removed inputs, values outside an input's options, missing required inputs, two-way bindings on non-model inputs, and ShipUI classes missing from `imports`. `ship-lint` exits with 1 on errors, so it can run in CI:
 
 ```sh
-npx @ship-ui/core ship-mcp
+npx ship-lint src
 ```
 
 ### VS Code Snippets
