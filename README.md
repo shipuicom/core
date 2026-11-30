@@ -144,22 +144,22 @@ ShipUI includes an MCP server that allows AI agents (like Cursor, Claude Desktop
 
 To use ShipUI with your favorite AI-powered editor, add the following configuration:
 
-**Command:** `npx @ship-ui/core ship-mcp`
+**Command:** `npx -y -p @ship-ui/core ship-mcp`
 
 - **Cursor**:
   1. Go to **Settings** > **Models** > **MCP**.
   2. Click **+ Add new MCP server**.
-  3. Name: `ShipUI`, Type: `command`, Command: `npx @ship-ui/core ship-mcp`.
+  3. Name: `ShipUI`, Type: `command`, Command: `npx -y -p @ship-ui/core ship-mcp`.
 - **Antigravity**:
   1. Open your workspace or global configuration.
-  2. Add `@ship-ui/core` to your `mcpServers` list or run with `npx @ship-ui/core ship-mcp`.
+  2. Add `@ship-ui/core` to your `mcpServers` list or run with `npx -y -p @ship-ui/core ship-mcp`.
 - **Claude Desktop**:
   Add to your `claude_desktop_config.json`:
   ```json
   "mcpServers": {
     "ship-ui": {
       "command": "npx",
-      "args": ["-y", "@ship-ui/core", "ship-mcp"]
+      "args": ["-y", "-p", "@ship-ui/core", "ship-mcp"]
     }
   }
   ```
@@ -167,7 +167,7 @@ To use ShipUI with your favorite AI-powered editor, add the following configurat
 To manually verify the server is working:
 
 ```sh
-npx @ship-ui/core ship-mcp
+npx -y -p @ship-ui/core ship-mcp
 ```
 
 ### VS Code Snippets

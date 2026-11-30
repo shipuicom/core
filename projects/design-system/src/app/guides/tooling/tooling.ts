@@ -11,13 +11,13 @@ import { PropertyViewer } from '../../property-viewer/property-viewer';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export default class Tooling {
-  readonly MCP_COMMAND = `npx @ship-ui/core ship-mcp`;
+  readonly MCP_COMMAND = `npx -y -p @ship-ui/core ship-mcp`;
 
   readonly CLAUDE_DESKTOP = `{
   "mcpServers": {
     "ship-ui": {
       "command": "npx",
-      "args": ["-y", "@ship-ui/core", "ship-mcp"]
+      "args": ["-y", "-p", "@ship-ui/core", "ship-mcp"]
     }
   }
 }`;

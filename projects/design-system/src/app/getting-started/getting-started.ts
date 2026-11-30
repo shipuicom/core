@@ -75,39 +75,39 @@ export class ExampleComponent {}`;
 
   CURSOR_CONFIG = `Name: ShipUI
 Type: command
-Command: npx @ship-ui/core ship-mcp`;
+Command: npx -y -p @ship-ui/core ship-mcp`;
 
   VSCODE_CONFIG = `Using an extension like Cline, Kilo code or Roo Code:
 1. Open MCP Settings in the extension.
 2. Add a new command server:
    Command: npx
-   Args: -y @ship-ui/core ship-mcp`;
+   Args: -y -p @ship-ui/core ship-mcp`;
 
   CLAUDE_CODE_CONFIG = `# One-off, for the current user:
-claude mcp add ship-ui -- npx -y @ship-ui/core ship-mcp
+claude mcp add ship-ui -- npx -y -p @ship-ui/core ship-mcp
 
 # Or commit it with the project in .mcp.json:
 {
   "mcpServers": {
     "ship-ui": {
       "command": "npx",
-      "args": ["-y", "@ship-ui/core", "ship-mcp"]
+      "args": ["-y", "-p", "@ship-ui/core", "ship-mcp"]
     }
   }
 }`;
 
   CODEX_CONFIG = `# One-off, for the current user:
-codex mcp add ship-ui -- npx -y @ship-ui/core ship-mcp
+codex mcp add ship-ui -- npx -y -p @ship-ui/core ship-mcp
 
 # Or add it to ~/.codex/config.toml:
 [mcp_servers.ship-ui]
 command = "npx"
-args = ["-y", "@ship-ui/core", "ship-mcp"]`;
+args = ["-y", "-p", "@ship-ui/core", "ship-mcp"]`;
 
   ANTIGRAVITY_CONFIG = `Add to your MCP settings:
 {
   "command": "npx",
-  "args": ["-y", "@ship-ui/core", "ship-mcp"]
+  "args": ["-y", "-p", "@ship-ui/core", "ship-mcp"]
 }`;
 
   openGithub() {
