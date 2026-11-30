@@ -18,6 +18,9 @@
         "**/*.spec.ts",
         "ship-migrate.ts",
         "ship-styles.ts",
+        "ship-lint.ts",
+        "ship-ai.ts",
+        "src/validate-template.ts",
         "migrations/**",
         "tsconfig.app.json",
         "src/scanner.zig"

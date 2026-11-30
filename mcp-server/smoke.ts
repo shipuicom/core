@@ -79,7 +79,10 @@ try {
   };
   for (const [query, expected] of Object.entries(firstHit)) {
     const hits = JSON.parse(await tool('search_components', { query }));
-    check(hits[0]?.selector === expected, `search "${query}" ranks ${expected} first (got ${hits[0]?.selector ?? 'nothing'})`);
+    check(
+      hits[0]?.selector === expected,
+      `search "${query}" ranks ${expected} first (got ${hits[0]?.selector ?? 'nothing'})`
+    );
   }
   const limited = JSON.parse(await tool('search_components', { query: 'video', limit: 3 }));
   check(limited.length === 3 && limited[0].matchedOn?.length, 'search honours limit and reports matchedOn');
@@ -94,10 +97,16 @@ try {
   }
 
   const select = JSON.parse(await tool('get_component_details', { selector: 'sh-select' }));
-  check(select.description && !select.description.includes('\n') && !select.description.startsWith('#'), 'sh-select description is one line');
+  check(
+    select.description && !select.description.includes('\n') && !select.description.startsWith('#'),
+    'sh-select description is one line'
+  );
   check(select.usage?.includes('Options'), 'sh-select carries the docs usage notes');
   check(select.keywords?.length, 'sh-select has keywords');
-  check(select.examples?.length && select.examples.every((e: unknown) => typeof e === 'string'), 'sh-select lists example names');
+  check(
+    select.examples?.length && select.examples.every((e: unknown) => typeof e === 'string'),
+    'sh-select lists example names'
+  );
   for (const s of ['sh-table', 'sh-select']) {
     const bytes = (await tool('get_component_details', { selector: s })).length;
     check(bytes < 20_000, `${s} details stay small (${bytes} bytes)`);
@@ -112,7 +121,10 @@ try {
     tabs.inputs.some((i: any) => i.name === 'value' && i.twoWay),
     'sh-tabs inherits the `value` model from ShipSelectionGroup'
   );
-  check(tabs.outputs.some((o: any) => o.name === 'valueChange'), 'sh-tabs lists the implicit valueChange output');
+  check(
+    tabs.outputs.some((o: any) => o.name === 'valueChange'),
+    'sh-tabs lists the implicit valueChange output'
+  );
 
   const button = JSON.parse(await tool('get_component_details', { selector: '[shButton]' }));
   check(
@@ -125,29 +137,99 @@ try {
   );
 
   const hero = JSON.parse(await tool('get_component_examples', { selector: 'sh-bl-hero' }));
-  check(hero.some((e: any) => e.html && e.ts), 'get_component_examples returns sh-bl-hero source');
+  check(
+    hero.some((e: any) => e.html && e.ts),
+    'get_component_examples returns sh-bl-hero source'
+  );
   const one = JSON.parse(await tool('get_component_examples', { selector: 'sh-select', name: select.examples[0] }));
   check(one.name === select.examples[0] && one.html, 'get_component_examples returns one example by name');
 
   const list = await tool('list_components');
-  check(/## @ship-ui\/core\/ship-block/.test(list) && list.includes('`sh-select`'), 'list_components groups by package');
+  check(
+    /## @ship-ui\/core\/ship-block/.test(list) && list.includes('`sh-select`'),
+    'list_components groups by package'
+  );
 
   const vars = JSON.parse(await tool('search_css_variables', { component: 'select' }));
-  check(vars.results.some((v: any) => v.name === '--select-miw' && v.defaultValue === '13.125rem'), 'search_css_variables lists sh-select vars with resolved defaults');
+  check(
+    vars.results.some((v: any) => v.name === '--select-miw' && v.defaultValue === '13.125rem'),
+    'search_css_variables lists sh-select vars with resolved defaults'
+  );
   const hover = JSON.parse(await tool('search_css_variables', { query: 'bg-h', component: 'sheet' }));
-  check(hover.results.some((v: any) => v.name === '--sheet-bg-h'), 'search_css_variables matches by name');
+  check(
+    hover.results.some((v: any) => v.name === '--sheet-bg-h'),
+    'search_css_variables matches by name'
+  );
 
   const config = JSON.parse(await tool('get_ship_config', { key: 'button' }));
   check(
-    config.keys[0]?.usedBy?.some((u: any) => u.selector === '[shButton]' && u.input === 'color') && config.interfaces.ShipComponentConfig,
+    config.keys[0]?.usedBy?.some((u: any) => u.selector === '[shButton]' && u.input === 'color') &&
+      config.interfaces.ShipComponentConfig,
     'get_ship_config maps button to [shButton] inputs'
   );
 
   const migration = await tool('get_migration_guide', { fromVersion: '0.26.5' });
   check(migration.includes('v0.27.0') && !migration.includes('v0.26.0'), 'get_migration_guide filters by fromVersion');
 
-  const init = await rpc('initialize', { protocolVersion: '2024-11-05', capabilities: {}, clientInfo: { name: 'smoke', version: '1' } });
-  check(/^\d+\.\d+\.\d+/.test(init.serverInfo?.version) && init.serverInfo.version !== '1.0.0', `server version comes from package.json (${init.serverInfo?.version})`);
+  // Slots and markers: where projected children go.
+  const chat = JSON.parse(await tool('get_component_details', { selector: 'sh-chat', sections: ['slots'] }));
+  check(chat.slots?.includes('sh-chip, [footer]') && chat.slotsHint, 'get_component_details lists sh-chat slots');
+  const sortable = JSON.parse(await tool('get_component_details', { selector: 'shSortable', sections: ['slots'] }));
+  check(sortable.markers?.includes('sort-handle'), 'get_component_details lists the [shSortable] sort-handle marker');
+
+  // validate_template: catches the usual agent mistakes, passes a correct template.
+  const tools = await rpc('tools/list', {});
+  check(
+    tools.tools.every((t: any) => t.annotations?.readOnlyHint === true),
+    'every tool is annotated read-only'
+  );
+  const bad = await tool('validate_template', {
+    html: [
+      '<sh-buton>Go</sh-buton>',
+      '<button shButton variant="fancy">Go</button>',
+      '<sh-select [placeholdr]="x" [(value)]="v"></sh-select>',
+      '<sh-card color="primary"></sh-card>',
+      '<span shTooltp="Hi">?</span>',
+    ].join('\n'),
+    ts: '@Component({ imports: [ShipButton] })',
+  });
+  for (const [needle, label] of [
+    ['shButton is a directive', 'unknown element points at the directive'],
+    ['"fancy" is not a valid variant', 'invalid option value'],
+    ['Did you mean [placeholder]', 'unknown input with suggestion'],
+    ['needs a model input', 'two-way binding on a non-model input'],
+    ['removed from <sh-card> in 0.26.0', 'input removed by a migration'],
+    ['Did you mean "shTooltip"', 'unknown directive with suggestion'],
+    ['ShipSelect is used but not in imports', 'missing import'],
+  ] as const) {
+    check(bad.includes(needle), `validate_template: ${label}`);
+  }
+  const good = await tool('validate_template', {
+    html: [
+      '<button shButton variant="raised" color="primary">Save</button>',
+      '<sh-form-field>',
+      '  <label>Name</label>',
+      '  <sh-icon prefix>user</sh-icon>',
+      '  <input [(ngModel)]="name" />',
+      '</sh-form-field>',
+      '<ul shSortable><li draggable="true"><sh-icon sort-handle>dots-six</sh-icon></li></ul>',
+    ].join('\n'),
+    ts: '@Component({ imports: [ShipButton, ShipFormField, ShipIcon, ShipSortable, FormsModule] })',
+  });
+  check(
+    good.startsWith('No errors') && !/warning/.test(good.split('\n')[0]!),
+    `validate_template passes a correct template${good.startsWith('No errors') ? '' : `: ${good}`}`
+  );
+
+  const init = await rpc('initialize', {
+    protocolVersion: '2024-11-05',
+    capabilities: {},
+    clientInfo: { name: 'smoke', version: '1' },
+  });
+  check(
+    /^\d+\.\d+\.\d+/.test(init.serverInfo?.version) && init.serverInfo.version !== '1.0.0',
+    `server version comes from package.json (${init.serverInfo?.version})`
+  );
 
   // Every concrete variable a guide names must exist in the scanned stylesheets (ranges like `--c-1` … are expanded
   // by the scan, wildcard prefixes like `--btn-*` and placeholders like `--<palette>-c8` are skipped).
@@ -161,11 +243,16 @@ try {
   for (const v of ['--c-g2', '--c-g3', '--c-c8']) known.add(v); // set per colour class at runtime
   for (const guide of ['get_design_tokens', 'get_css_variable_abbreviations']) {
     const text = await tool(guide);
-    const named = [...new Set([...text.matchAll(/--[a-z][\w-]*[\w]/gi)].filter((m) => text[m.index! + m[0].length] !== '-').map((m) => m[0]))].filter(
-      (n) => !text.includes(`${n}-*`) && !text.includes(`${n}-<`) && !/^--\[/.test(n)
-    );
+    const named = [
+      ...new Set(
+        [...text.matchAll(/--[a-z][\w-]*[\w]/gi)].filter((m) => text[m.index! + m[0].length] !== '-').map((m) => m[0])
+      ),
+    ].filter((n) => !text.includes(`${n}-*`) && !text.includes(`${n}-<`) && !/^--\[/.test(n));
     const missing = named.filter((n) => !known.has(n));
-    check(!missing.length, `${guide} names only existing variables${missing.length ? ` (missing: ${missing.join(', ')})` : ''}`);
+    check(
+      !missing.length,
+      `${guide} names only existing variables${missing.length ? ` (missing: ${missing.join(', ')})` : ''}`
+    );
   }
 } catch (e) {
   failures.push(String(e));

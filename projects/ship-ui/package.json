@@ -32,7 +32,9 @@
     "ship-fg-ts": "./bin/ship-fg.ts",
     "ship-migrate": "./bin/ship-migrate.mjs",
     "ship-styles": "./bin/ship-styles.mjs",
-    "ship-mcp": "./bin/mcp/index.js"
+    "ship-mcp": "./bin/mcp/index.js",
+    "ship-lint": "./bin/ship-lint.mjs",
+    "ship-ai": "./bin/ship-ai.mjs"
   },
   "libraryIcons": [
     "upload-simple",

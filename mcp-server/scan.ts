@@ -79,6 +79,10 @@ interface ComponentData {
   /** Docs site route, e.g. `/selects`. */
   docs?: string;
   keywords?: string[];
+  /** `<ng-content select>` values: where projected children go (e.g. `sh-avatar, [avatar]`, `[footer]`). */
+  slots?: string[];
+  /** Attributes the component looks for on its children (`querySelector('[sort-handle]')`), e.g. drag handles. */
+  markers?: string[];
   inputs: Input[];
   outputs: Output[];
   methods: { name: string; parameters: string; returnType: string; description?: string }[];
@@ -310,6 +314,23 @@ function templateHandlers(html: string): Set<string> {
   return out;
 }
 
+/** `<ng-content select="…">` values of a template, in order; undefined when there are none. */
+function templateSlots(html: string): string[] | undefined {
+  const slots = [...html.matchAll(/<ng-content\b[^>]*\bselect\s*=\s*(["'])(.*?)\1/g)].map((m) => m[2]!.trim());
+  return slots.length ? [...new Set(slots)] : undefined;
+}
+
+/** Attribute names a class looks up in the DOM: `querySelector('[x]')`, `closest('[x]')`, `hasAttribute('x')`. */
+function markerAttributes(code: string): string[] | undefined {
+  const found = new Set<string>();
+  for (const m of code.matchAll(/(?:querySelector(?:All)?|closest|matches)\s*(?:<[^>]*>)?\(\s*(['"`])([^'"`]*)\1/g)) {
+    for (const a of m[2]!.matchAll(/\[([\w-]+)\]/g)) found.add(a[1]!);
+  }
+  for (const m of code.matchAll(/hasAttribute\(\s*['"]([\w-]+)['"]/g)) found.add(m[1]!);
+  for (const a of [...found]) if (/^(aria-|data-|role$|tabindex$|disabled$|hidden$|id$)/.test(a)) found.delete(a);
+  return found.size ? [...found].sort() : undefined;
+}
+
 function inferType(arg: ts.Expression | undefined): string {
   if (!arg) return 'unknown';
   switch (arg.kind) {
@@ -433,7 +454,9 @@ function resolveBaseClass(
   for (const f of candidates) {
     if (!new RegExp(`class\\s+${baseName}\\b`).test(fs.readFileSync(f, 'utf-8'))) continue;
     const bsf = sourceFile(f);
-    const bcls = bsf.statements.find((s): s is ts.ClassDeclaration => ts.isClassDeclaration(s) && s.name?.text === baseName);
+    const bcls = bsf.statements.find(
+      (s): s is ts.ClassDeclaration => ts.isClassDeclaration(s) && s.name?.text === baseName
+    );
     if (!bcls) continue;
     const typeArgs: Record<string, string> = {};
     bcls.typeParameters?.forEach((tp, i) => {
@@ -603,7 +626,10 @@ function extractClass(
     selectorRaw = name.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase();
   }
   if (!selectorRaw) return null;
-  const selectorTokens = selectorRaw.split(',').map((s) => s.trim()).filter(Boolean);
+  const selectorTokens = selectorRaw
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
   const selector = selectorTokens[0]!;
   const selectorAliases = selectorTokens.slice(1);
 
@@ -634,7 +660,17 @@ function extractClass(
       baseMeta?.arguments[0] && ts.isObjectLiteralExpression(baseMeta.arguments[0]) ? baseMeta.arguments[0] : undefined;
     const baseExcluded = hostHandlers(metaProp(baseMetaObj, 'host'));
     for (const h of excludedHandlers) baseExcluded.add(h);
-    collectMembers(base.cls, base.sf, base.cls.name?.text ?? '', known, baseExcluded, base.typeArgs, inputs, outputs, methods);
+    collectMembers(
+      base.cls,
+      base.sf,
+      base.cls.name?.text ?? '',
+      known,
+      baseExcluded,
+      base.typeArgs,
+      inputs,
+      outputs,
+      methods
+    );
     current = base;
   }
 
@@ -661,7 +697,6 @@ function extractClass(
     const inp = memberToInput.get(m[1]!);
     if (inp && !inp.configKey) inp.configKey = `${m[2]}.${m[3]}`;
   }
-
 
   // Dedupe by name, preferring a variant that carries a description. Overloaded
   // methods appear multiple times (signatures + implementation) and the JSDoc
@@ -701,6 +736,8 @@ function extractClass(
     kind,
     path: path.relative(rootPath, filePath),
     description: jsdoc(cls) || undefined,
+    slots: templateSlots(templateHtml),
+    markers: markerAttributes(clsText),
     inputs: dedupe(inputs),
     outputs: dedupe(outputs),
     methods: dedupe(methods),
@@ -773,7 +810,15 @@ function propertyViewerMarkdown(html: string): string | undefined {
 function docsPages(docsDir: string): string[] {
   const dir = path.basename(docsDir);
   const rank = (f: string) =>
-    f === `${dir}-overview.html` ? 0 : f === `${dir}.html` ? 1 : f.endsWith('.component.html') ? 4 : f.includes('example') ? 3 : 2;
+    f === `${dir}-overview.html`
+      ? 0
+      : f === `${dir}.html`
+        ? 1
+        : f.endsWith('.component.html')
+          ? 4
+          : f.includes('example')
+            ? 3
+            : 2;
   return fs
     .readdirSync(docsDir)
     .filter((f) => f.endsWith('.html'))
@@ -877,7 +922,11 @@ function shipConfigData(components: ComponentData[]): ConfigData {
     const props: ConfigProp[] = ext.flatMap((e) => interfaces[e] ?? []);
     for (const m of stmt.members) {
       if (!ts.isPropertySignature(m) || !m.name) continue;
-      const prop = { name: m.name.getText(sf), type: m.type?.getText(sf) ?? 'unknown', description: jsdoc(m) || undefined };
+      const prop = {
+        name: m.name.getText(sf),
+        type: m.type?.getText(sf) ?? 'unknown',
+        description: jsdoc(m) || undefined,
+      };
       const i = props.findIndex((p) => p.name === prop.name);
       if (i >= 0) props[i] = { ...prop, description: prop.description ?? props[i]!.description };
       else props.push(prop);
