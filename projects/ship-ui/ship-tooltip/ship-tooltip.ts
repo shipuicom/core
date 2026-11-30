@@ -248,7 +248,7 @@ export class ShipTooltip implements OnDestroy {
   onMouseEnter(event: MouseEvent) {
     event.stopPropagation();
 
-    if (openRef && openRef.component.anchorName !== this.anchorName) {
+    if (openRef && (openRef.component.anchorName !== this.anchorName || this.destroyTimeout)) {
       openRef.component.#cleanupTooltip(true);
     } else {
       this.#cancelCleanupTimer();
