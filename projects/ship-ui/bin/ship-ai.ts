@@ -57,6 +57,7 @@ This project uses ShipUI (\`@ship-ui/core\`), an Angular component library.
 - Every component is a standalone import from its own entry point, e.g. \`import { ShipSelect } from '@ship-ui/core/ship-select';\`.
 - Some are directives on native elements, not tags: buttons are \`<button shButton>\`, tooltips \`[shTooltip]\`.
 - Put children in the component's slots (e.g. \`<sh-icon prefix>\`, \`<span footer>\`); slots are listed by \`get_component_details\`.
+- Icons are Phosphor names as \`<sh-icon>\` text (\`<sh-icon>gear-bold</sh-icon>\`); find real names with \`search_icons\` instead of guessing.
 - Style with the \`variant\`, \`color\` and \`size\` inputs and the component's CSS variables (\`search_css_variables\`), not by overriding internal classes.
 - Before finishing, check every template you changed with the MCP \`validate_template\` tool, or run \`npx -p @ship-ui/core ship-lint src\`.`;
 

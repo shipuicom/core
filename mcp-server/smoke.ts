@@ -221,6 +221,59 @@ try {
     `validate_template passes a correct template${good.startsWith('No errors') ? '' : `: ${good}`}`
   );
 
+  // search_icons: real Phosphor names for <sh-icon>, from names, aliases, UI words and typos.
+  const iconFirst: Record<string, string> = {
+    trash: 'trash', // exact
+    delete: 'trash', // UI synonym
+    settings: 'gear',
+    close: 'x',
+    search: 'magnifying-glass',
+    home: 'house',
+    caduceus: 'asclepius', // Phosphor alias
+    'arrow left': 'arrow-left',
+    'magnifying glass': 'magnifying-glass',
+    'user-circle': 'user-circle',
+    calender: 'calendar', // typo
+    '<sh-icon>heart</sh-icon>': 'heart',
+  };
+  for (const [query, expected] of Object.entries(iconFirst)) {
+    const hits = JSON.parse(await tool('search_icons', { query }));
+    check(
+      hits[0]?.name === expected,
+      `search_icons "${query}" ranks ${expected} first (got ${hits[0]?.name ?? 'nothing'})`
+    );
+  }
+  const bold = JSON.parse(await tool('search_icons', { query: 'heart', weight: 'bold', limit: 3 }));
+  check(
+    bold.length === 3 && bold[0].markup === '<sh-icon>heart-bold</sh-icon>' && bold[0].matchedOn?.length,
+    'search_icons honours limit and weight and returns <sh-icon> markup'
+  );
+  const suffixed = JSON.parse(await tool('search_icons', { query: 'heart fill' }));
+  check(suffixed[0]?.markup === '<sh-icon>heart-fill</sh-icon>', 'search_icons reads a weight from the query');
+  const x = JSON.parse(await tool('search_icons', { query: 'x' }));
+  check(
+    x[0]?.markup === '<sh-icon>x-bold</sh-icon>' && x[0].note,
+    'search_icons never returns the glyph-less regular x'
+  );
+  const noIcon = await tool('search_icons', { query: 'zzqqxx' });
+  check(noIcon.startsWith('No Phosphor icon'), 'search_icons says when nothing matches');
+  const iconTool = tools.tools.find((t: any) => t.name === 'search_icons');
+  check(
+    iconTool?.annotations?.readOnlyHint === true && iconTool.annotations.openWorldHint === false,
+    'search_icons is annotated read-only and closed-world'
+  );
+  check((await tool('get_icon_guide')).includes('search_icons'), 'get_icon_guide points at search_icons');
+  const icons = await tool('validate_template', {
+    html: '<sh-icon>trsh</sh-icon>\n<sh-icon>gear-bold</sh-icon>\n<sh-icon>{{ name() }}</sh-icon>\n<sh-icon>x</sh-icon>',
+  });
+  check(
+    icons.startsWith('No errors') &&
+      icons.includes('Did you mean "trash"') &&
+      icons.includes('"x-bold"') &&
+      !icons.includes('gear-bold'),
+    'validate_template warns about unknown static icon names only'
+  );
+
   const init = await rpc('initialize', {
     protocolVersion: '2024-11-05',
     capabilities: {},

@@ -2,7 +2,8 @@
  * Checks an Angular template against the ShipUI component data (assets/mcp/components.json):
  * unknown `sh-*` elements and `sh*` directives, unknown or removed inputs, values outside an
  * input's options, missing required inputs, two-way bindings without a change output, and
- * (given the component's TypeScript) ShipUI classes missing from `imports`.
+ * (given the component's TypeScript) ShipUI classes missing from `imports`. Given the icon data
+ * (assets/mcp/icons.json), it also warns about static `<sh-icon>` names Phosphor doesn't have.
  *
  * Shared by the MCP `validate_template` tool and the `ship-lint` CLI. No dependencies.
  */
@@ -18,6 +19,20 @@ export interface TemplateComponent {
   markers?: string[];
   inputs: { name: string; options?: string[]; required?: boolean; twoWay?: boolean }[];
   outputs: { name: string }[];
+}
+
+/** The shape of assets/mcp/icons.json. */
+export interface IconSet {
+  /** `@phosphor-icons/web` version the names come from. */
+  phosphor?: string;
+  /** Suffixes `<sh-icon>` accepts after a name (`bold` → `heart-bold`); no suffix is the regular weight. */
+  weights: string[];
+  /** Canonical name → Phosphor alias names. */
+  icons: Record<string, string[]>;
+  /** Common UI word → icons that show it, best first. */
+  synonyms?: Record<string, string[]>;
+  /** Names with no regular-weight glyph; they need a weight suffix. */
+  noRegular?: string[];
 }
 
 export interface TemplateIssue {
@@ -331,6 +346,44 @@ function literal(attr: Attr): string | undefined {
   return undefined;
 }
 
+/** `heart-bold` → { name: 'heart', weight: 'bold' }; `heart` → { name: 'heart' }. */
+export function splitIconName(value: string, weights: string[]): { name: string; weight?: string } {
+  const suffix = value.match(/-([a-z]+)$/)?.[1];
+  return suffix && weights.includes(suffix)
+    ? { name: value.slice(0, -suffix.length - 1), weight: suffix }
+    : { name: value };
+}
+
+/** Warnings for `<sh-icon>name</sh-icon>` with a static name Phosphor doesn't have; bound or interpolated content is skipped. */
+function checkIcons(html: string, icons: IconSet): TemplateIssue[] {
+  const issues: TemplateIssue[] = [];
+  const names = Object.keys(icons.icons);
+  for (const m of blank(html).matchAll(/<sh-icon\b([^>]*)>([^<]*)<\/sh-icon\s*>/gi)) {
+    const value = m[2]!.trim();
+    // Empty after blanking `{{ }}`, or content set by a binding.
+    if (!value || !/^[a-z0-9-]+$/.test(value) || /\[(innerText|textContent|innerHTML)\]/.test(m[1]!)) continue;
+    const { name, weight } = splitIconName(value, icons.weights);
+    const line = html.slice(0, m.index).split('\n').length;
+    if (!icons.icons[name]) {
+      const guess = icons.synonyms?.[name]?.[0] ?? closest(name, names, 2);
+      issues.push({
+        severity: 'warning',
+        line,
+        element: 'sh-icon',
+        message: `Unknown icon "${value}": Phosphor has no "${name}", so ship-fg leaves it out of the font.${guess ? ` Did you mean "${weight ? `${guess}-${weight}` : guess}"?` : ''} Use search_icons to find one.`,
+      });
+    } else if (!weight && icons.noRegular?.includes(name)) {
+      issues.push({
+        severity: 'warning',
+        line,
+        element: 'sh-icon',
+        message: `Icon "${name}" has no regular weight in Phosphor's font and renders nothing; use a weight, e.g. "${name}-bold".`,
+      });
+    }
+  }
+  return issues;
+}
+
 function list(values: string[]): string {
   return values.map((v) => (v === '' ? '""' : `"${v}"`)).join(', ');
 }
@@ -341,6 +394,8 @@ export function validateTemplate(
   options: {
     ts?: string;
     /** Element names the project defines itself; never reported as unknown. */ localElements?: Set<string>;
+    /** Icon data (assets/mcp/icons.json); when given, unknown static `<sh-icon>` names are warnings. */
+    icons?: IconSet;
   } = {}
 ): TemplateReport {
   const index = buildIndex(components);
@@ -537,6 +592,8 @@ export function validateTemplate(
       }
     }
   }
+
+  if (options.icons) issues.push(...checkIcons(html, options.icons));
 
   const errors = issues.filter((i) => i.severity === 'error');
   return {

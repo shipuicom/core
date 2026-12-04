@@ -2,7 +2,8 @@
 /**
  * Checks Angular templates against the ShipUI component data: unknown `sh-*` elements and `sh*` directives,
  * unknown or removed inputs, values outside an input's options, missing required inputs, two-way bindings on
- * non-model inputs, and ShipUI classes missing from a component's `imports`. Same rules as the MCP
+ * non-model inputs, ShipUI classes missing from a component's `imports`, and (as warnings) static `<sh-icon>`
+ * names Phosphor doesn't have. Same rules as the MCP
  * `validate_template` tool.
  *
  *   ship-lint                 # ./src
@@ -15,7 +16,13 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, extname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { formatReport, validateTemplate, type TemplateComponent, type TemplateIssue } from './src/validate-template';
+import {
+  formatReport,
+  validateTemplate,
+  type IconSet,
+  type TemplateComponent,
+  type TemplateIssue,
+} from './src/validate-template';
 
 const HELP = `Usage: ship-lint [paths...] [--quiet] [--json]
 
@@ -47,6 +54,8 @@ if (!dataFile) {
   process.exit(2);
 }
 const components: TemplateComponent[] = JSON.parse(readFileSync(dataFile, 'utf-8'));
+const iconsFile = join(dirname(dataFile), 'icons.json');
+const icons: IconSet | undefined = existsSync(iconsFile) ? JSON.parse(readFileSync(iconsFile, 'utf-8')) : undefined;
 
 const SKIP_DIRS = new Set(['node_modules', 'dist', '.angular', '.git', 'coverage']);
 function walk(p: string, out: string[]) {
@@ -123,7 +132,7 @@ for (const file of files) {
     html = source;
     ts = ownerTs(file);
   }
-  const report = validateTemplate(html, components, { ts, localElements });
+  const report = validateTemplate(html, components, { ts, localElements, icons });
   const shift = (i: TemplateIssue) => ({ ...i, line: i.line ? i.line + offset : 0 });
   const errors = report.errors.map(shift);
   const warnings = quiet ? [] : report.warnings.map(shift);

@@ -147,7 +147,7 @@ npx -y -p @ship-ui/core ship-ai init --only claude,cursor --dry-run
 
 ### Model Context Protocol (MCP)
 
-The MCP server gives AI agents every component with its import, inputs, outputs, slots, CSS variables and docs examples. Its tools: `search_components` (understands synonyms and typos), `list_components`, `get_component_details`, `get_component_examples`, `validate_template`, `search_css_variables`, `get_ship_config`, `get_migration_guide`, `get_setup_instructions`, `get_design_tokens`, `get_css_variable_abbreviations` and `get_icon_guide`.
+The MCP server gives AI agents every component with its import, inputs, outputs, slots, CSS variables and docs examples. Its tools: `search_components` (understands synonyms and typos), `list_components`, `get_component_details`, `get_component_examples`, `validate_template`, `search_css_variables`, `get_ship_config`, `get_migration_guide`, `get_setup_instructions`, `get_design_tokens`, `get_css_variable_abbreviations`, `search_icons` (real Phosphor names and `<sh-icon>` markup, found by name, alias or what the icon does) and `get_icon_guide`.
 
 To add it by hand, the command is `npx -y -p @ship-ui/core ship-mcp`:
 
@@ -173,7 +173,7 @@ To add it by hand, the command is `npx -y -p @ship-ui/core ship-mcp`:
 
 ### Checking templates
 
-`validate_template` (MCP) and `ship-lint` (CLI) check Angular templates for unknown `sh-*` elements and `sh*` directives, unknown or removed inputs, values outside an input's options, missing required inputs, two-way bindings on non-model inputs, and ShipUI classes missing from `imports`. `ship-lint` exits with 1 on errors, so it can run in CI:
+`validate_template` (MCP) and `ship-lint` (CLI) check Angular templates for unknown `sh-*` elements and `sh*` directives, unknown or removed inputs, values outside an input's options, missing required inputs, two-way bindings on non-model inputs, and ShipUI classes missing from `imports`. They also warn about `<sh-icon>` names Phosphor doesn't have. `ship-lint` exits with 1 on errors, so it can run in CI:
 
 ```sh
 npx ship-lint src

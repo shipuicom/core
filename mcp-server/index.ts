@@ -13,6 +13,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { formatReport, validateTemplate } from '../projects/ship-ui/bin/src/validate-template';
+import { ICON_WEIGHTS, loadIcons, searchIcons } from './icons';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -750,9 +751,30 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       },
     },
     {
+      name: 'search_icons',
+      description:
+        'Find Phosphor icon names for <sh-icon>, so you never guess one. Matches icon names, Phosphor aliases and common UI words (delete → trash, settings → gear, close → x, search → magnifying-glass), with small typos. Returns the best matches first, each with the exact <sh-icon> markup in the requested weight.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          query: {
+            type: 'string',
+            description: 'What the icon shows or does, e.g. "delete", "user settings", "arrow left"',
+          },
+          limit: { type: 'number', description: 'Maximum results (default 10, max 50)' },
+          weight: {
+            type: 'string',
+            enum: [...ICON_WEIGHTS],
+            description: 'Weight for the returned markup (default regular): heart, heart-bold, heart-fill, …',
+          },
+        },
+        required: ['query'],
+      },
+    },
+    {
       name: 'get_icon_guide',
       description:
-        'Get the setup and usage instructions for custom icon subsetting with Phosphor Icons and ship-fg CLI',
+        'Get the setup and usage instructions for icons: <sh-icon> syntax, weights, and the ship-fg CLI that subsets Phosphor into an icon font. Use search_icons to find names.',
       inputSchema: {
         type: 'object',
         properties: {},
@@ -787,6 +809,27 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
     );
   }
 
+  if (name === 'search_icons') {
+    const { query, limit, weight } = args as { query: string; limit?: number; weight?: string };
+    const icons = loadIcons(path.dirname(DATA_FILE));
+    if (!icons) return { isError: true, content: [{ type: 'text', text: 'Icon data (icons.json) not found.' }] };
+    if (weight && !(ICON_WEIGHTS as readonly string[]).includes(weight)) {
+      return {
+        isError: true,
+        content: [{ type: 'text', text: `Unknown weight "${weight}". Use one of ${ICON_WEIGHTS.join(', ')}.` }],
+      };
+    }
+    if (!query?.trim())
+      return { isError: true, content: [{ type: 'text', text: 'Pass what the icon shows in "query".' }] };
+    const { hits } = searchIcons(icons, query, { limit, weight });
+    if (!hits.length) {
+      return text(
+        `No Phosphor icon matches "${query}". Try one plain word for what it shows (e.g. "trash", "gear", "arrow").`
+      );
+    }
+    return json(hits);
+  }
+
   if (name === 'get_component_details') {
     const { selector, sections } = args as { selector: string; sections?: Section[] };
     const component = findComponent(selector ?? '');
@@ -798,7 +841,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
   if (name === 'validate_template') {
     const { html, ts } = args as { html: string; ts?: string };
     if (!html?.trim()) return { isError: true, content: [{ type: 'text', text: 'Pass the template in "html".' }] };
-    const report = validateTemplate(html, components, { ts });
+    const report = validateTemplate(html, components, { ts, icons: loadIcons(path.dirname(DATA_FILE)) });
     const summary = report.valid
       ? `No errors${report.warnings.length ? `, ${report.warnings.length} warning(s)` : ''}.`
       : `${report.errors.length} error(s), ${report.warnings.length} warning(s).`;
@@ -1136,38 +1179,38 @@ To restyle one button's surface and size, override the sheet and button tokens o
       content: [
         {
           type: 'text',
-          text: `# ShipUI Icons Integration & Usage Guide
+          text: `# ShipUI Icons
 
-ShipUI uses Phosphor Icons bundled into a minified custom webfont. Unused icons are automatically stripped via a custom CLI builder (\`ship-fg\`).
+ShipUI icons are Phosphor Icons (${loadIcons(path.dirname(DATA_FILE))?.phosphor ?? '2.x'}) drawn from an icon font. The \`ship-fg\` CLI scans your templates and builds a font holding only the icons you use.
 
-## 1. Icon Syntax
-To render icons, use a standard element with the \`class\` prefixed with \`ph-\`.
-Example:
+## 1. Find the name
+Call **search_icons** with what the icon shows ("delete", "settings", "arrow left"). It returns real Phosphor names and the exact markup. Don't guess names: an unknown name is left out of the font and renders nothing. \`validate_template\` and \`ship-lint\` warn about unknown static names.
+
+## 2. Syntax
+Put the name as the text of \`<sh-icon>\` (it is a font ligature):
 \`\`\`html
-<i class="ph ph-heart"></i>
+<sh-icon>heart</sh-icon>
+<sh-icon color="primary" size="large">gear</sh-icon>
 \`\`\`
+Import \`ShipIcon\` from '@ship-ui/core'. \`<sh-icon>\` is \`aria-hidden\`: give an icon-only button an \`aria-label\`.
 
-## 2. Dynamic Weight & Style Suffixes
-You can use multiple Phosphor icon weights (bold, fill, light, regular, thin) in the exact same font file by suffixing the icon class name:
-- Bold style: \`ph-heart-bold\`
-- Fill style: \`ph-heart-fill\`
-- Light style: \`ph-heart-light\`
-- Thin style: \`ph-heart-thin\`
-- Regular style: \`ph-heart\` (or \`ph-heart-regular\`)
+## 3. Weights
+Suffix the name with a weight; no suffix is regular:
+- \`heart\` (regular), \`heart-thin\`, \`heart-light\`, \`heart-bold\`, \`heart-fill\`, \`heart-duotone\`
 
-Example:
-\`\`\`html
-<i class="ph ph-envelope-fill"></i>
+\`x\` has no regular glyph: use \`x-bold\` (or another weight).
+
+## 4. Dynamic names
+ship-fg finds names in \`<sh-icon>name</sh-icon>\` and \`icon="name"\` in templates. For a name chosen at runtime (\`<sh-icon>{{ icon() }}</sh-icon>\`), mention every possible value somewhere ship-fg scans, e.g. \`'shicon:arrow-up'\` strings in a .ts file, so they make it into the font.
+
+## 5. CLI subsetter (ship-fg)
+\`\`\`bash
+ship-fg --src=./src --out=./public --rootPath=/ --watch -- ng serve
 \`\`\`
-
-## 3. CLI Subsetter (ship-fg)
-The subsetting engine scans your source files (\`.html\`, \`.ts\`, etc.) for references to \`ph-\` classes, downloads the respective SVG icons, and compiles them into a custom optimized web font on-the-fly.
-
-Configuration options for \`ship-fg\`:
-- \`--src\`: Directory to scan for icon classes (e.g. \`./src\`).
-- \`--out\`: Directory to write generated font files (e.g. \`./src/assets\`).
-- \`--rootPath\`: Output URL root path (e.g. \`./\` or \`/\`).
-- \`--watch\`: Watch source files for changes and regenerate automatically.`,
+- \`--src\`: directory to scan (\`.html\` and \`.ts\`).
+- \`--out\`: directory for the generated font and CSS.
+- \`--rootPath\`: URL root the font is served from (e.g. \`/\`).
+- \`--watch\`: regenerate on changes; a command after the options (e.g. \`ng serve\`) runs alongside and stops with it.`,
         },
       ],
     };

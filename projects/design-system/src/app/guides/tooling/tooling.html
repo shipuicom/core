@@ -68,7 +68,8 @@
         <tr><td><code>get_setup_instructions</code></td><td>Installation and setup steps.</td></tr>
         <tr><td><code>get_design_tokens</code></td><td>Palettes, type scale, shapes and utility classes.</td></tr>
         <tr><td><code>get_css_variable_abbreviations</code></td><td>The naming scheme behind variables like <code>--btn-px</code> and <code>--sheet-bg-h</code>.</td></tr>
-        <tr><td><code>get_icon_guide</code></td><td>Icon usage and the <code>ship-fg</code> CLI.</td></tr>
+        <tr><td><code>search_icons</code></td><td>Finds Phosphor icon names for <code>&lt;sh-icon&gt;</code> by name, alias or what the icon does (delete → <code>trash</code>, settings → <code>gear</code>), with the exact markup in the weight you ask for.</td></tr>
+        <tr><td><code>get_icon_guide</code></td><td>Icon usage, weights and the <code>ship-fg</code> CLI.</td></tr>
       </tbody>
     </table>
     <p>
@@ -91,6 +92,7 @@
       <li>inputs and tags a release removed or renamed (the <code>ship-migrate</code> rules);</li>
       <li>missing required inputs, and <code>[(x)]</code> on an input that is not a model;</li>
       <li>attributes that are neither an input nor a slot (warning);</li>
+      <li><code>&lt;sh-icon&gt;</code> names Phosphor doesn't have, which would be left out of the icon font (warning);</li>
       <li>ShipUI classes missing from the component's <code>imports</code>.</li>
     </ul>
     <app-highlight lang="shell" [content]="SHIP_LINT" />
