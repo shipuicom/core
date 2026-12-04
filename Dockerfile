@@ -22,7 +22,7 @@ COPY . .
 ARG BUILD_ENV=prod
 ENV BUILD_ENV=${BUILD_ENV}
 
-# Generate the MCP component metadata asset, then prerender every route (SSG).
+# Generate the MCP component metadata and llms.txt, then prerender every route (SSG).
 RUN bun run build:docs
 
 FROM nginx:alpine
