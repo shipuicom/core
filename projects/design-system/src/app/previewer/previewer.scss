@@ -55,7 +55,9 @@ sh-tabs {
   padding: p2r(60 20);
   display: flex;
   flex-direction: column;
-  align-items: center;
+  // safe: an example wider than the card starts at the left edge, where .content can scroll to it, instead of
+  // overflowing both sides and losing its left part.
+  align-items: safe center;
   justify-content: center;
 
   &.no-space {
