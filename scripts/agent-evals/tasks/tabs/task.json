@@ -1,0 +1,16 @@
+{
+  "id": "tabs",
+  "title": "Tabs with two-way value",
+  "tags": ["model-input", "imports"],
+  "prompt": "Build tabs for \"Overview\", \"Activity\" and \"Settings\" that show different content for the selected tab.",
+  "checks": {
+    "components": ["ShipTabs"],
+    "inputs": [
+      {
+        "component": "ShipTabs",
+        "input": "value"
+      }
+    ],
+    "imports": true
+  }
+}

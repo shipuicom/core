@@ -1,0 +1,21 @@
+{
+  "id": "confirm-delete-dialog",
+  "title": "Dialog that confirms deletion",
+  "tags": ["model-input", "directive", "imports"],
+  "prompt": "Build a \"Delete project\" button that opens a confirmation dialog, declared in the template, with Cancel and Delete buttons. Delete should be styled as dangerous.",
+  "checks": {
+    "components": ["ShipDialog", "ShipButton"],
+    "inputs": [
+      {
+        "component": "ShipDialog",
+        "input": "isOpen"
+      },
+      {
+        "component": "ShipButton",
+        "input": "color",
+        "value": "error"
+      }
+    ],
+    "imports": true
+  }
+}

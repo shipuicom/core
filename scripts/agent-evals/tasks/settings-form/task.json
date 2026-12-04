@@ -1,0 +1,23 @@
+{
+  "id": "settings-form",
+  "title": "Settings form: select, toggle, save button",
+  "tags": ["directive", "model-input", "slots", "imports"],
+  "prompt": "Build a settings form component with a language select (English, Danish, German), a toggle for \"Email notifications\" and a primary \"Save\" button.",
+  "checks": {
+    "components": ["ShipSelect", "ShipToggle", "ShipButton"],
+    "slots": [
+      {
+        "component": "ShipSelect",
+        "slot": "input"
+      }
+    ],
+    "inputs": [
+      {
+        "component": "ShipButton",
+        "input": "color",
+        "value": "primary"
+      }
+    ],
+    "imports": true
+  }
+}

@@ -53,6 +53,7 @@
     "bench:code": "esbuild projects/ship-ui/ship-code/benchmarks/run.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/ship-code-bench.mjs && node --expose-gc node_modules/.cache/ship-code-bench.mjs",
     "lint:structure": "bun scripts/lint-structure.ts",
     "lint:migration": "bun scripts/check-migration-rules.ts",
+    "eval:agent": "bun scripts/agent-evals/run.ts",
     "snap:baseline": "bun scripts/visual-snapshots/snap.ts baseline",
     "snap:compare": "bun scripts/visual-snapshots/snap.ts compare",
     "size": "bun scripts/component-sizes.ts",

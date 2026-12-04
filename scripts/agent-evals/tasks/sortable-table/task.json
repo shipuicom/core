@@ -1,0 +1,16 @@
+{
+  "id": "sortable-table",
+  "title": "Data table with sortable columns",
+  "tags": ["directive", "model-input", "imports"],
+  "prompt": "Build a users table (name, email, role) where clicking a column header sorts by that column. Use the ShipUI table.",
+  "checks": {
+    "components": ["ShipTable", "ShipSort"],
+    "inputs": [
+      {
+        "component": "ShipTable",
+        "input": "sortByColumn"
+      }
+    ],
+    "imports": true
+  }
+}

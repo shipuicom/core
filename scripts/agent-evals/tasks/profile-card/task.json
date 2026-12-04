@@ -1,0 +1,20 @@
+{
+  "id": "profile-card",
+  "title": "Profile card with avatar and progress",
+  "tags": ["inputs", "imports"],
+  "prompt": "Build a profile card for \"Ada Lovelace\" showing her avatar, name and a progress bar for \"Profile completion\" at 70%.",
+  "checks": {
+    "components": ["ShipCard", "ShipAvatar", "ShipProgressBar"],
+    "inputs": [
+      {
+        "component": "ShipAvatar",
+        "input": "name"
+      },
+      {
+        "component": "ShipProgressBar",
+        "input": "value"
+      }
+    ],
+    "imports": true
+  }
+}

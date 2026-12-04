@@ -1,0 +1,16 @@
+{
+  "id": "range-slider",
+  "title": "Volume range slider",
+  "tags": ["slots", "imports"],
+  "prompt": "Build a \"Volume\" slider from 0 to 100 bound to a signal.",
+  "checks": {
+    "components": ["ShipRangeSlider"],
+    "slots": [
+      {
+        "component": "ShipRangeSlider",
+        "slot": "input[type=range]"
+      }
+    ],
+    "imports": true
+  }
+}

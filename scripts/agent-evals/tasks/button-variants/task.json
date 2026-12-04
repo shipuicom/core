@@ -1,0 +1,27 @@
+{
+  "id": "button-variants",
+  "title": "Toolbar with button variants",
+  "tags": ["directive", "options", "imports"],
+  "prompt": "Build a small form footer with an outlined \"Cancel\" button and a raised primary \"Save changes\" button, both in the small size.",
+  "checks": {
+    "components": ["ShipButton"],
+    "inputs": [
+      {
+        "component": "ShipButton",
+        "input": "variant",
+        "value": "outlined"
+      },
+      {
+        "component": "ShipButton",
+        "input": "variant",
+        "value": "raised"
+      },
+      {
+        "component": "ShipButton",
+        "input": "size",
+        "value": "small"
+      }
+    ],
+    "imports": true
+  }
+}

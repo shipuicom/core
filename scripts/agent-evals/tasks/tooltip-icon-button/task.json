@@ -1,0 +1,16 @@
+{
+  "id": "tooltip-icon-button",
+  "title": "Icon button with a tooltip",
+  "tags": ["directive", "imports"],
+  "prompt": "Build an icon-only download button that shows the tooltip \"Download report\" on hover.",
+  "checks": {
+    "components": ["ShipButton", "ShipTooltip", "ShipIcon"],
+    "inputs": [
+      {
+        "component": "ShipTooltip",
+        "input": "shTooltip"
+      }
+    ],
+    "imports": true
+  }
+}

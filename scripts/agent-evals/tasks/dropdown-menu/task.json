@@ -1,0 +1,16 @@
+{
+  "id": "dropdown-menu",
+  "title": "Actions dropdown menu",
+  "tags": ["slots", "directive", "imports"],
+  "prompt": "Build an \"Actions\" button that opens a dropdown menu with Edit, Duplicate and Archive.",
+  "checks": {
+    "components": ["ShipMenu", "ShipButton"],
+    "slots": [
+      {
+        "component": "ShipMenu",
+        "slot": "[menu]"
+      }
+    ],
+    "imports": true
+  }
+}
