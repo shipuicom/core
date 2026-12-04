@@ -1,5 +1,5 @@
 import { isPlatformBrowser } from '@angular/common';
-import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, PLATFORM_ID, ViewEncapsulation, effect, inject, input, signal } from '@angular/core';
+import { booleanAttribute, ChangeDetectionStrategy, Component, DestroyRef, ElementRef, PLATFORM_ID, ViewEncapsulation, effect, inject, input, signal } from '@angular/core';
 import { EditorEngineService } from './editor-engine.service';
 
 type Corner = 'nw' | 'ne' | 'sw' | 'se';
@@ -19,9 +19,9 @@ export class ShipEditorImageResize {
   /** Maps an absolute block index to its mounted DOM element (window-aware). */
   blockElAt = input.required<(idx: number) => HTMLElement | undefined>();
 
-  readonly = input(false);
+  readonly = input<boolean, boolean | string>(false, { transform: booleanAttribute });
 
-  edgeHandles = input(false);
+  edgeHandles = input<boolean, boolean | string>(false, { transform: booleanAttribute });
 
   engine = inject(EditorEngineService);
   #selfRef = inject(ElementRef<HTMLElement>);

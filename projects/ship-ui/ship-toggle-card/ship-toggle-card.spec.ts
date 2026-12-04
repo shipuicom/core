@@ -106,5 +106,20 @@ describe('ShipToggleCard', () => {
 
       expect(component.isActive()).toBe(false);
     });
+
+    it('should accept disableToggle as a bare attribute', () => {
+      const host = TestBed.createComponent(BareDisableToggleHost);
+      host.detectChanges();
+
+      const card = host.debugElement.query(By.directive(ShipToggleCard)).componentInstance as ShipToggleCard;
+      expect(card.disableToggle()).toBe(true);
+      expect(host.debugElement.query(By.css('sh-icon.toggle-icon'))).toBeNull();
+    });
   });
 });
+
+@Component({
+  imports: [ShipToggleCard],
+  template: `<sh-toggle-card disableToggle />`,
+})
+class BareDisableToggleHost {}

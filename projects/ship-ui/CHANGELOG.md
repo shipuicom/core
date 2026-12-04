@@ -17,6 +17,13 @@
 - `@modelcontextprotocol/sdk` is no longer a peer dependency. `ship-mcp` already bundles it, so apps no longer install
   the SDK (and express, hono and the rest) just by depending on `@ship-ui/core`.
 
+### Fixed
+
+- Boolean inputs accept a bare attribute (`<sh-file-upload multiple>`, `<sh-video loop>`) instead of reading `''` as
+  `false`: select, spreadsheet, video (+ controls, playlist), toggle-card, menu, view-transition, file-upload, code,
+  editor (+ image resize, collab), color-picker. A static `="false"` now reads as `false` too (it was truthy).
+  `sh-file-upload` no longer renders `multiple="false"` on its native input, and its `multiple` still accepts `null`.
+
 ## 0.27.2
 
 ### Added

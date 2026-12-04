@@ -1,4 +1,5 @@
 import {
+  booleanAttribute,
   afterNextRender,
   ApplicationRef,
   ComponentRef,
@@ -58,7 +59,7 @@ export class ShipEditorCollabDirective implements OnDestroy {
   /** Stable identity for this window; generated when omitted. */
   clientId = input<string>();
   /** Set false to skip the remote-cursor overlay. */
-  remoteCursors = input(true);
+  remoteCursors = input<boolean, boolean | string>(true, { transform: booleanAttribute });
 
   #ownedTransport: CollabTransport | null = null;
   #overlay: ComponentRef<ShipEditorRemoteCursors> | null = null;

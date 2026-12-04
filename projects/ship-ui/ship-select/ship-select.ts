@@ -1,5 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, contentChild, effect, ElementRef, inject, input, model, output, signal, TemplateRef, untracked, viewChild, ViewEncapsulation } from '@angular/core';
+import { booleanAttribute, ChangeDetectionStrategy, Component, computed, contentChild, effect, ElementRef, inject, input, model, output, signal, TemplateRef, untracked, viewChild, ViewEncapsulation } from '@angular/core';
 import { ShipCheckbox } from '@ship-ui/core/ship-checkbox';
 import { ShipA11yAnnouncerService } from '@ship-ui/core/ship-a11y-announcer';
 import { ShipA11yKeybindingsService } from '@ship-ui/core/ship-a11y-keybindings';
@@ -207,7 +207,7 @@ export class ShipSelect {
   /** Property path used to read each option's display label; when unset, the option itself is shown. */
   label = input<string>();
   /** When `true`, allows the user to create new options by typing free text. */
-  asFreeText = input(false);
+  asFreeText = input<boolean, boolean | string>(false, { transform: booleanAttribute });
 
   /** Color theme of the select (`ShipColor`). */
   color = input<ShipColor | null>(null);
@@ -238,15 +238,15 @@ export class ShipSelect {
     readonly: this.readonly,
   });
   /** When `true`, enables server-side/lazy search where filtering is handled externally. */
-  lazySearch = input(false);
+  lazySearch = input<boolean, boolean | string>(false, { transform: booleanAttribute });
   /** When `true`, enables client-side inline filtering of the provided options. */
-  inlineSearch = input(false);
+  inlineSearch = input<boolean, boolean | string>(false, { transform: booleanAttribute });
   /** When `true`, renders selected values as plain text instead of chips. */
-  asText = input(false);
+  asText = input<boolean, boolean | string>(false, { transform: booleanAttribute });
   /** When `true`, allows clearing the current selection via a clear icon. */
-  isClearable = input(true);
+  isClearable = input<boolean, boolean | string>(true, { transform: booleanAttribute });
   /** When `true`, allows selecting multiple options. */
-  selectMultiple = input(false);
+  selectMultiple = input<boolean, boolean | string>(false, { transform: booleanAttribute });
   /** Custom template for rendering each option in the list. */
   optionTemplate = input<TemplateRef<unknown> | null>(null);
   /** Custom template for rendering the selected option(s) in the trigger. */

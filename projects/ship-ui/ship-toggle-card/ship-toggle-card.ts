@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, effect, inject, input, model, ViewEncapsulation } from '@angular/core';
+import { booleanAttribute, ChangeDetectionStrategy, Component, effect, inject, input, model, ViewEncapsulation } from '@angular/core';
 import { ShipIcon } from '@ship-ui/core/ship-icon';
 import { ShipA11yKeybindingsService } from '@ship-ui/core/ship-a11y-keybindings';
 import { shipComponentClasses } from '@ship-ui/core';
@@ -40,7 +40,7 @@ export class ShipToggleCard {
   #keybindings = inject(ShipA11yKeybindingsService);
 
   /** When `true`, disables collapsing and forces the card to stay expanded. */
-  disableToggle = input(false);
+  disableToggle = input<boolean, boolean | string>(false, { transform: booleanAttribute });
   /** Two-way bound expanded state; `true` shows the card content. */
   isActive = model<boolean>(false);
 

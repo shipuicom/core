@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, ViewEncapsulation } from '@angular/core';
+import { booleanAttribute, ChangeDetectionStrategy, Component, computed, inject, input, ViewEncapsulation } from '@angular/core';
 import { ShipIcon } from '@ship-ui/core/ship-icon';
 import { ShipVideoScrubber } from './ship-video-scrubber';
 import { ShipVideoSettings } from './ship-video-settings';
@@ -215,7 +215,7 @@ export class ShipVideoCastButton {
   state = inject(ShipVideoState);
 
   /** Shows the button even without an available cast target (demos, previews). */
-  alwaysVisible = input(false);
+  alwaysVisible = input<boolean, boolean | string>(false, { transform: booleanAttribute });
 }
 
 /**
@@ -246,7 +246,7 @@ export class ShipVideoAirplayButton {
   state = inject(ShipVideoState);
 
   /** Shows the button even without an available AirPlay target (demos, previews). */
-  alwaysVisible = input(false);
+  alwaysVisible = input<boolean, boolean | string>(false, { transform: booleanAttribute });
 }
 
 @Component({
@@ -342,5 +342,5 @@ export class ShipVideoControls {
   state = inject(ShipVideoState);
 
   /** Renders the full default control set instead of projected content. */
-  defaultLayout = input(false);
+  defaultLayout = input<boolean, boolean | string>(false, { transform: booleanAttribute });
 }

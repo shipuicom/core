@@ -59,7 +59,7 @@ export class ShipViewTransition {
    */
   spec = input<ShipViewTransitionSpec | '' | null>(null, { alias: 'shViewTransition' });
   /** Clip the sliding pages to the outlet's parent element. Set `false` to let them move across the full viewport. */
-  frame = input(true);
+  frame = input<boolean, boolean | string>(true, { transform: booleanAttribute });
   /** iOS-style edge swipe: dragging from the left edge of the frame scrubs a back navigation, release to complete or cancel. */
   swipeBack = input(false, { transform: booleanAttribute });
 
