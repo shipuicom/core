@@ -30,6 +30,9 @@
 - `[shTooltip]` is keyboard and screen-reader accessible: opens on `:focus-visible` focus, closes on blur and Escape
   (Escape still propagates), and the wrapper (`role="tooltip"`, stable id) is linked via `aria-describedby` while open.
   Consumer `aria-describedby` ids are preserved; no description is added when the tooltip already is the host's label.
+- `sh-button-group`: plain action buttons (no `value`, not a link) are normal Tab stops again and are no longer
+  announced as toggles: the group no longer stamps `aria-pressed`, `tabindex="-1"` or arrow-key handling on them, and a
+  consumer's own `aria-pressed` is kept. Valued buttons still rove with a single tab stop, also in mixed groups.
 - Boolean inputs accept a bare attribute (`<sh-file-upload multiple>`, `<sh-video loop>`) instead of reading `''` as
   `false`: select, spreadsheet, video (+ controls, playlist), toggle-card, menu, view-transition, file-upload, code,
   editor (+ image resize, collab), color-picker. A static `="false"` now reads as `false` too (it was truthy).
