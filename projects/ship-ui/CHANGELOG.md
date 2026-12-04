@@ -19,6 +19,9 @@
 
 ### Fixed
 
+- `[shTooltip]` is keyboard and screen-reader accessible: opens on `:focus-visible` focus, closes on blur and Escape
+  (Escape still propagates), and the wrapper (`role="tooltip"`, stable id) is linked via `aria-describedby` while open.
+  Consumer `aria-describedby` ids are preserved; no description is added when the tooltip already is the host's label.
 - Boolean inputs accept a bare attribute (`<sh-file-upload multiple>`, `<sh-video loop>`) instead of reading `''` as
   `false`: select, spreadsheet, video (+ controls, playlist), toggle-card, menu, view-transition, file-upload, code,
   editor (+ image resize, collab), color-picker. A static `="false"` now reads as `false` too (it was truthy).
