@@ -1360,9 +1360,9 @@ export class ShipTable {
           }
           @case ('boolean') {
             @if (getValue(row, col)) {
-              <sh-icon class="text-success">check</sh-icon>
+              <sh-icon class="text-success">check-bold</sh-icon>
             } @else {
-              <sh-icon class="text-muted">x</sh-icon>
+              <sh-icon class="text-muted">x-bold</sh-icon>
             }
           }
           @case ('badge') {
