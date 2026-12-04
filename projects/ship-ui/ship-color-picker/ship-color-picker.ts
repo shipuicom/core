@@ -1,5 +1,5 @@
 import { isPlatformBrowser } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, DOCUMENT, effect, ElementRef, inject, input, model, output, PLATFORM_ID, signal, untracked, viewChild, ViewEncapsulation } from '@angular/core';
+import { booleanAttribute, ChangeDetectionStrategy, Component, computed, DOCUMENT, effect, ElementRef, inject, input, model, output, PLATFORM_ID, signal, untracked, viewChild, ViewEncapsulation } from '@angular/core';
 import { rgbToHsv, rgbToHex, rgbToHsl, hslToRgbExact, hsvToRgbExact, rgbaToHex8 } from '@ship-ui/core';
 
 type R = number;
@@ -46,7 +46,7 @@ export class ShipColorPicker {
   } | null>(null);
 
   /** Extend the wheel/gradients into darker lightness values. */
-  showDarkColors = input(false);
+  showDarkColors = input<boolean, boolean | string>(false, { transform: booleanAttribute });
   /** Which picker surface to render (`hsl` wheel, `grid`, `hue`, `rgb`, `saturation`, or `alpha`). */
   renderingType = input<'hsl' | 'grid' | 'hue' | 'rgb' | 'saturation' | 'alpha'>('hsl');
   /** Number of cells per axis for the `grid` rendering type. */

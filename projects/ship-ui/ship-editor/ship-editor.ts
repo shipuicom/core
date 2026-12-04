@@ -1,4 +1,5 @@
 import {
+  booleanAttribute,
   ApplicationRef,
   ChangeDetectionStrategy,
   Component,
@@ -106,7 +107,7 @@ export class ShipEditor implements ControlValueAccessor {
   surface = viewChild.required<ElementRef<HTMLElement>>('surface');
 
   /** When `true`, the editor is view-only and rejects all input, deletion, and paste. */
-  readonly = input(false);
+  readonly = input<boolean, boolean | string>(false, { transform: booleanAttribute });
   /**
    * Alt+click to open a second cursor, editing every cursor as one undo step.
    *
@@ -117,7 +118,7 @@ export class ShipEditor implements ControlValueAccessor {
    * otherwise careful to keep. Opt in where the document is structured enough
    * to want it.
    */
-  multiCursor = input(false);
+  multiCursor = input<boolean, boolean | string>(false, { transform: booleanAttribute });
   /** Serialization format of `value`: rich `html`, structured `json` AST, or `markdown`. */
   format = input<'html' | 'json' | 'markdown'>('html');
 
@@ -154,7 +155,7 @@ export class ShipEditor implements ControlValueAccessor {
   placeholder = input<string>('');
 
   /** When `true`, displays the metrics line beneath the editor. */
-  showMetrics = input(false);
+  showMetrics = input<boolean, boolean | string>(false, { transform: booleanAttribute });
 
   /**
    * Which metrics the line shows, in order. A metric left out is not displayed
@@ -163,7 +164,7 @@ export class ShipEditor implements ControlValueAccessor {
   metrics = input<readonly ShipEditorMetric[]>(['words', 'characters', 'format']);
 
   /** When `true`, enables dragging image edges to resize them inline. */
-  imageEdgeResize = input(false);
+  imageEdgeResize = input<boolean, boolean | string>(false, { transform: booleanAttribute });
 
   /** Two-way bound editor content, serialized according to `format`. */
   value = model<string | ASTDocument | null>(null);

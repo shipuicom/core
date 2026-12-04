@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, effect, ElementRef, inject, input, model, signal, viewChild, ViewEncapsulation } from '@angular/core';
+import { booleanAttribute, ChangeDetectionStrategy, Component, computed, effect, ElementRef, inject, input, model, signal, viewChild, ViewEncapsulation } from '@angular/core';
 import { ShipFormField } from '@ship-ui/core/ship-form-field';
 import { ShipIcon } from '@ship-ui/core/ship-icon';
 
@@ -19,7 +19,7 @@ import { ShipIcon } from '@ship-ui/core/ship-icon';
         } @else {
           <div class="placeholder">{{ filesOver() ? overlayText() : placeholder() }}</div>
         }
-        <input type="file" [attr.multiple]="multiple()" [attr.accept]="accept()" #input />
+        <input type="file" [attr.multiple]="multiple() ? '' : null" [attr.accept]="accept()" #input />
         <div class="bg-overlay" [class.files-over]="filesOver()"></div>
       </div>
 
@@ -33,7 +33,7 @@ export class ShipFileUpload {
   inputRef = viewChild.required<ElementRef<HTMLInputElement>>('input');
   filesOver = signal(false);
   /** Allows selecting more than one file when `true`. */
-  multiple = input<boolean | null>();
+  multiple = input<boolean, boolean | string>(false, { transform: booleanAttribute });
   /** Accepted file types, forwarded to the input's `accept` attribute. */
   accept = input<string | null>(null);
   /** Prompt text shown when no files are selected. Two-way bindable. */

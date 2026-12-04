@@ -1,5 +1,6 @@
 import { isPlatformBrowser } from '@angular/common';
 import {
+  booleanAttribute,
   ChangeDetectionStrategy,
   Component,
   computed,
@@ -242,7 +243,7 @@ export class ShipVideo {
   /** Subtitle/caption tracks (WebVTT). */
   tracks = input<ShipVideoTrack[]>([]);
   /** Loops the content video when `true`. */
-  loop = input(false);
+  loop = input<boolean, boolean | string>(false, { transform: booleanAttribute });
   /** Preload strategy of the content video. */
   preload = input<'auto' | 'metadata' | 'none'>('metadata');
   /**
@@ -254,13 +255,13 @@ export class ShipVideo {
    */
   firstFrame = input<boolean | number>(true);
   /** Defers all network work until the player nears the viewport. */
-  lazy = input(false);
+  lazy = input<boolean, boolean | string>(false, { transform: booleanAttribute });
   /** localStorage key for resuming playback position. */
   resumeKey = input<string | null>(null);
   /** Speeds offered by the settings menu. */
   playbackRates = input<number[]>([0.5, 1, 1.25, 1.5, 2]);
   /** When `false`, the player ignores clicks/keyboard — a wrapper (editor) drives it. */
-  interactive = input(true);
+  interactive = input<boolean, boolean | string>(true, { transform: booleanAttribute });
   /**
    * `crossorigin` for the media elements. Required for auto first-frame
    * scoring and canvas capture of cross-origin media whose server sends CORS

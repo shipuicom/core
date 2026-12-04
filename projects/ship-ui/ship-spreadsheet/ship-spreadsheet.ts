@@ -1,4 +1,5 @@
 import {
+  booleanAttribute,
   ChangeDetectionStrategy,
   Component,
   ComponentRef,
@@ -239,15 +240,15 @@ export class ShipSpreadsheet {
    * With labelled `headers`, `false` drops the letter and row-number rails:
    * the label row is the only chrome. With `headers: true` it hides both.
    */
-  letters = input(true);
+  letters = input<boolean, boolean | string>(true, { transform: booleanAttribute });
   /** Extra classes for a row element (`.shs-row`), by row index — a group heading, a done record. */
   rowClass = input<((row: number) => string | null | undefined) | null>(null);
   /** What kind of row a row is (`SheetRowKind`), by index; `null`/`undefined` for an ordinary one. */
   rowKind = input<((row: number) => SheetRowKind | null | undefined) | null>(null);
   /** When `false`, mouse and keyboard selection is off — pure display surface. */
-  selectable = input(true);
+  selectable = input<boolean, boolean | string>(true, { transform: booleanAttribute });
   /** Turns the renderer into the composer: cell editing, paste, structure, resize, history. */
-  editable = input(false);
+  editable = input<boolean, boolean | string>(false, { transform: booleanAttribute });
   /** Cell extensions beyond the built-in text and checkbox types, resolved by `colTypes`. */
   extensions = input<readonly SheetCellExtension[]>([]);
   /**
@@ -255,7 +256,7 @@ export class ShipSpreadsheet {
    * source (the `=` text of a formula, the typed form of a value), editable
    * when the grid is — Enter commits, Escape reverts.
    */
-  formulaBar = input(false);
+  formulaBar = input<boolean, boolean | string>(false, { transform: booleanAttribute });
   /**
    * Formula functions beyond the built-ins: a list merged over them (a
    * built-in's name overrides it), or a ready `SheetFunctionRegistry`.

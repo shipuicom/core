@@ -111,7 +111,7 @@ export class ShipMenu {
   /** Position the menu as a nested multi-layer flyout (used for submenus). */
   asMultiLayer = input(false, { transform: booleanAttribute });
   /** Show a caret-down indicator on the trigger to signal an openable menu. */
-  openIndicator = input(false);
+  openIndicator = input<boolean, boolean | string>(false, { transform: booleanAttribute });
   /** Disable the menu so it cannot be opened or interacted with. */
   disabled = input(false, { transform: booleanAttribute });
   /**

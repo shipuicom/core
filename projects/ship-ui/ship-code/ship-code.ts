@@ -1,4 +1,5 @@
 import {
+  booleanAttribute,
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
@@ -142,11 +143,11 @@ export class ShipCode implements ControlValueAccessor, OnDestroy {
    */
   valueSync = input<'idle' | 'immediate' | 'blur'>('idle');
   /** When `true`, the editor rejects all input. */
-  readonly = input(false);
+  readonly = input<boolean, boolean | string>(false, { transform: booleanAttribute });
   /** Keymap preset name or a full custom keymap. */
   keymap = input<'sublime' | 'vscode' | ShipCodeKeymap>('sublime');
   /** Show the line-number gutter. */
-  lineNumbers = input(true);
+  lineNumbers = input<boolean, boolean | string>(true, { transform: booleanAttribute });
   /**
    * Multi-cursor gestures: Alt+click, add caret above/below, and the
    * progressive Cmd/Ctrl+D and select-all-occurrences.
@@ -155,7 +156,7 @@ export class ShipCode implements ControlValueAccessor, OnDestroy {
    * only closes the ways a second cursor gets created; the selection model is
    * the same either way, so a single cursor behaves identically.
    */
-  multiCursor = input(true);
+  multiCursor = input<boolean, boolean | string>(true, { transform: booleanAttribute });
   /** `'auto'` virtualizes past 1000 lines; `true`/`false` force it. */
   virtualization = input<boolean | 'auto'>('auto');
   /** Language id resolved against the grammar registry. */

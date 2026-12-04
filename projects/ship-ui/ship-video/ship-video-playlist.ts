@@ -1,4 +1,5 @@
 import {
+  booleanAttribute,
   ChangeDetectionStrategy,
   Component,
   computed,
@@ -76,7 +77,7 @@ export class ShipVideoPlaylist {
   /** Optional player instance this playlist drives. */
   player = input<ShipVideo | null>(null);
   /** Advances to the next item when the bound player's video ends. */
-  autoAdvance = input(false);
+  autoAdvance = input<boolean, boolean | string>(false, { transform: booleanAttribute });
   activeIndex = model(0);
 
   itemSelected = output<{ item: ShipVideoPlaylistItem; index: number }>();
