@@ -1,0 +1,22 @@
+<sh-sidenav [(isOpen)]="isOpen">
+  <nav sidenav>
+    <sh-list>
+      <a>
+        <sh-icon>squares-four</sh-icon>
+        Dashboard
+      </a>
+      <a>
+        <sh-icon>folder</sh-icon>
+        Projects
+      </a>
+      <a>
+        <sh-icon>gear</sh-icon>
+        Settings
+      </a>
+    </sh-list>
+  </nav>
+
+  <main>
+    <button shButton (click)="isOpen.set(!isOpen())">Toggle navigation</button>
+  </main>
+</sh-sidenav>

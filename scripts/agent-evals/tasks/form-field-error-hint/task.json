@@ -1,0 +1,17 @@
+{
+  "id": "form-field-error-hint",
+  "title": "Textarea with hint and error",
+  "tags": ["slots", "markers", "imports"],
+  "prompt": "Build a \"Bio\" textarea with a hint showing the character count out of 200 and an error message when it is longer than 200 characters.",
+  "checks": {
+    "components": ["ShipFormField"],
+    "markers": ["hint", "error"],
+    "require": [
+      {
+        "re": "<sh-form-field[\\s\\S]*?<textarea",
+        "why": "the textarea is projected into sh-form-field"
+      }
+    ],
+    "imports": true
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "id": "multi-select-search",
+  "title": "Searchable multi-select",
+  "tags": ["inputs", "slots", "imports"],
+  "prompt": "Build a \"Tags\" select where the user can pick several tags and search the options inline.",
+  "checks": {
+    "components": ["ShipSelect"],
+    "require": [
+      {
+        "re": "selectMultiple",
+        "why": "multiple selection is the selectMultiple input"
+      },
+      {
+        "re": "inlineSearch",
+        "why": "inline search is the inlineSearch input"
+      },
+      {
+        "re": "<sh-select[\\s\\S]*?<input",
+        "why": "sh-select projects a native <input>"
+      }
+    ],
+    "imports": true
+  }
+}

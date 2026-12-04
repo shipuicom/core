@@ -1,0 +1,26 @@
+{
+  "id": "settings-form",
+  "title": "Settings form: select, toggle, save button",
+  "tags": ["directive", "model-input", "slots", "imports"],
+  "prompt": "Build a settings form component with a language select (English, Danish, German), a toggle for \"Email notifications\" and a primary \"Save\" button.",
+  "checks": {
+    "components": ["ShipSelect", "ShipToggle", "ShipButton"],
+    "require": [
+      {
+        "re": "<sh-select[\\s\\S]*?<input[\\s\\S]*?</sh-select>",
+        "why": "sh-select projects a native <input>"
+      },
+      {
+        "re": "<button[^>]*\\sshButton\\b",
+        "why": "the save button uses the shButton directive"
+      }
+    ],
+    "forbid": [
+      {
+        "re": "<sh-button\\b",
+        "why": "shButton is a directive on <button>, not an element"
+      }
+    ],
+    "imports": true
+  }
+}

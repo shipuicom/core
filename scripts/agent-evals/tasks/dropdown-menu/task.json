@@ -1,0 +1,17 @@
+{
+  "id": "dropdown-menu",
+  "title": "Actions dropdown menu",
+  "tags": ["slots", "directive", "imports"],
+  "prompt": "Build an \"Actions\" button that opens a dropdown menu with Edit, Duplicate and Archive.",
+  "checks": {
+    "components": ["ShipMenu", "ShipButton"],
+    "markers": ["menu"],
+    "forbid": [
+      {
+        "re": "<sh-button\\b",
+        "why": "shButton is a directive on <button>, not an element"
+      }
+    ],
+    "imports": true
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "id": "button-variants",
+  "title": "Toolbar with button variants",
+  "tags": ["directive", "options", "imports"],
+  "prompt": "Build a small form footer with an outlined \"Cancel\" button and a raised primary \"Save changes\" button, both in the small size.",
+  "checks": {
+    "components": ["ShipButton"],
+    "require": [
+      {
+        "re": "variant=\"outlined\"",
+        "why": "outlined is a variant value"
+      },
+      {
+        "re": "variant=\"raised\"",
+        "why": "raised is a variant value"
+      },
+      {
+        "re": "size=\"small\"",
+        "why": "small is a size value"
+      }
+    ],
+    "forbid": [
+      {
+        "re": "<sh-button\\b",
+        "why": "shButton is a directive on <button>, not an element"
+      }
+    ],
+    "imports": true
+  }
+}

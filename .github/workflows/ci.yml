@@ -98,3 +98,7 @@ jobs:
 
       - name: ShipUI templates in the docs
         run: bun run build:cli && bun mcp-server/scan.ts && node projects/ship-ui/bin/ship-lint.mjs projects/design-system/src --quiet
+
+      # Task files and grader of the agent eval against their reference solutions; no API calls.
+      - name: Agent eval dry run
+        run: bun run eval:agent --dry-run

@@ -1,0 +1,20 @@
+{
+  "id": "file-upload",
+  "title": "File upload for images",
+  "tags": ["model-input", "slots", "imports"],
+  "prompt": "Build an upload field labelled \"Photos\" that accepts several PNG or JPEG files and keeps them in a signal.",
+  "checks": {
+    "components": ["ShipFileUpload"],
+    "require": [
+      {
+        "re": "<sh-file-upload[^>]*\\[\\(files\\)\\]",
+        "why": "the files are the files model input"
+      },
+      {
+        "re": "<sh-file-upload[^>]*\\saccept=",
+        "why": "accept limits the file types"
+      }
+    ],
+    "imports": true
+  }
+}

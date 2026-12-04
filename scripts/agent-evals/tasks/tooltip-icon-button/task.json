@@ -1,0 +1,26 @@
+{
+  "id": "tooltip-icon-button",
+  "title": "Icon button with a tooltip",
+  "tags": ["directive", "imports"],
+  "prompt": "Build an icon-only download button that shows the tooltip \"Download report\" on hover.",
+  "checks": {
+    "components": ["ShipButton", "ShipTooltip", "ShipIcon"],
+    "require": [
+      {
+        "re": "<button[^>]*shTooltip",
+        "why": "shTooltip is a directive on the button"
+      }
+    ],
+    "forbid": [
+      {
+        "re": "<sh-button\\b",
+        "why": "shButton is a directive on <button>, not an element"
+      },
+      {
+        "re": "<sh-tooltip\\b",
+        "why": "the tooltip is the shTooltip directive"
+      }
+    ],
+    "imports": true
+  }
+}

@@ -1,0 +1,5 @@
+<button shButton color="error" (click)="isOpen.set(true)">Delete project</button>
+<sh-dialog [(options)]="opts" [(isOpen)]="isOpen">
+  <button shButton (click)="isOpen.set(false)">Cancel</button>
+  <button shButton color="error" (click)="delete()">Delete</button>
+</sh-dialog>

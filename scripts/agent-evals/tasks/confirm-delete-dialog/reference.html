@@ -1,0 +1,10 @@
+<button shButton color="error" variant="outlined" (click)="isOpen.set(true)">Delete project</button>
+
+<sh-dialog [(isOpen)]="isOpen">
+  <h2>Delete project?</h2>
+  <p>This removes the project and all its data. It cannot be undone.</p>
+  <footer>
+    <button shButton variant="outlined" (click)="isOpen.set(false)">Cancel</button>
+    <button shButton color="error" variant="raised" (click)="delete()">Delete</button>
+  </footer>
+</sh-dialog>

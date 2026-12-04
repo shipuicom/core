@@ -1,0 +1,22 @@
+{
+  "id": "sortable-list-handles",
+  "title": "Sortable list with drag handles",
+  "tags": ["directive", "markers", "imports"],
+  "prompt": "Build a reorderable list of tasks where items can only be dragged by a handle icon at the start of each row.",
+  "checks": {
+    "components": ["ShipSortable"],
+    "markers": ["sort-handle"],
+    "require": [
+      {
+        "re": "draggable",
+        "why": "sortable items are draggable"
+      },
+      {
+        "re": "createSortableManager",
+        "in": "ts",
+        "why": "the sortable is driven by createSortableManager"
+      }
+    ],
+    "imports": true
+  }
+}

@@ -1,0 +1,17 @@
+<sh-tabs [(value)]="tab">
+  <button value="overview">Overview</button>
+  <button value="activity">Activity</button>
+  <button value="settings">Settings</button>
+</sh-tabs>
+
+@switch (tab()) {
+  @case ('overview') {
+    <p>Overview</p>
+  }
+  @case ('activity') {
+    <p>Activity</p>
+  }
+  @default {
+    <p>Settings</p>
+  }
+}

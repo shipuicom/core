@@ -1,0 +1,17 @@
+<sh-stepper [(value)]="step">
+  <button value="account">Account</button>
+  <button value="profile">Profile</button>
+  <button value="confirm">Confirm</button>
+</sh-stepper>
+
+@switch (step()) {
+  @case ('account') {
+    <p>Account details</p>
+  }
+  @case ('profile') {
+    <p>Profile</p>
+  }
+  @default {
+    <p>Confirm</p>
+  }
+}

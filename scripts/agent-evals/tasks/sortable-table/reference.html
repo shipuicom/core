@@ -1,0 +1,17 @@
+<sh-table [data]="users()" [(sortByColumn)]="sortBy">
+  <tr thead>
+    @for (col of columns; track col) {
+      <th [shSort]="col">{{ col }}</th>
+    }
+  </tr>
+
+  @for (user of users(); track user.email) {
+    <tr>
+      <td>{{ user.name }}</td>
+      <td>{{ user.email }}</td>
+      <td>{{ user.role }}</td>
+    </tr>
+  }
+
+  <div table-no-rows>No users</div>
+</sh-table>

@@ -1,0 +1,8 @@
+<sh-list [shSortable]="manager" touchActivation="handle">
+  @for (task of tasks(); track task) {
+    <div draggable="true">
+      <sh-icon sort-handle>dots-six-vertical</sh-icon>
+      {{ task }}
+    </div>
+  }
+</sh-list>

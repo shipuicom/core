@@ -1,0 +1,16 @@
+{
+  "id": "segmented-control",
+  "title": "Segmented control",
+  "tags": ["model-input", "imports"],
+  "prompt": "Build a segmented control to switch between \"Day\", \"Week\" and \"Month\" views.",
+  "checks": {
+    "components": ["ShipButtonGroup"],
+    "require": [
+      {
+        "re": "<sh-button-group[^>]*\\[\\(value\\)\\]",
+        "why": "the selected segment is the value model input"
+      }
+    ],
+    "imports": true
+  }
+}
