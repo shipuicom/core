@@ -22,6 +22,7 @@ function getMimeType(filePath: string): string {
     '.gif': 'image/gif',
     '.svg': 'image/svg+xml',
     '.ico': 'image/x-icon',
+    '.txt': 'text/plain; charset=utf-8',
   };
 
   return mimeTypes[extension] || 'application/octet-stream';
