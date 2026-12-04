@@ -10,11 +10,11 @@ import { PropertyViewer } from '../../property-viewer/property-viewer';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export default class VirtualScrollsArchitecture {
-  codeComponent = `<sh-virtual-scroll>
-  @for (item of items(); track item.id) {
-    <!-- every projected item must carry the #item template ref -->
-    <div #item class="row">{{ item.label }}</div>
-  }
+  codeComponent = `<sh-virtual-scroll [items]="items()" [trackBy]="trackById">
+  <!-- stamped once per mounted item; keep a single root element -->
+  <ng-template [shVirtualItem]="items()" let-item let-i="index">
+    <div class="row">{{ i }}: {{ item.label }}</div>
+  </ng-template>
 </sh-virtual-scroll>`;
 
   codeDirective = `<!-- the container scrolls; the directive host holds the rows -->
