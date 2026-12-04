@@ -12,6 +12,11 @@
 - MCP `get_component_details` lists a component's slots (`<ng-content select>`) and the marker attributes it looks for
   on its children (e.g. `sort-handle`). Every MCP tool is annotated read-only.
 
+### Changed
+
+- `@modelcontextprotocol/sdk` is no longer a peer dependency. `ship-mcp` already bundles it, so apps no longer install
+  the SDK (and express, hono and the rest) just by depending on `@ship-ui/core`.
+
 ## 0.27.2
 
 ### Added
