@@ -1,31 +1,37 @@
+/**
+ * Task files: a prompt plus checks stated in library terms (component class, slot, input, option).
+ * `lintTask` checks every name against components.json, so a rename or removal in the library
+ * fails the dry run instead of leaving a stale task behind.
+ */
 import fs from 'fs';
 import path from 'path';
-import { fileURLToPath } from 'url';
-import type { TemplateComponent } from '../../../projects/ship-ui/bin/src/validate-template';
+import { slotAlternatives, type Library } from './library';
+import { TASKS_DIR } from './paths';
 
-export const EVAL_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-export const REPO_ROOT = path.join(EVAL_DIR, '../..');
-export const TASKS_DIR = path.join(EVAL_DIR, 'tasks');
-export const BROKEN_DIR = path.join(EVAL_DIR, 'broken');
-export const COMPONENTS_FILE = path.join(REPO_ROOT, 'projects/ship-ui/assets/mcp/components.json');
+export interface SlotCheck {
+  /** Component class, e.g. ShipFormField. */
+  component: string;
+  /** One alternative from the component's slots or markers: `[prefix]`, `input`, `[sort-handle]`. */
+  slot: string;
+}
 
-export interface Pattern {
-  /** JavaScript regex source. */
-  re: string;
-  /** Which file it is matched against; html by default. */
-  in?: 'html' | 'ts';
-  /** Shown when the check fails. */
-  why: string;
+export interface InputCheck {
+  component: string;
+  input: string;
+  /** Must be bound two-way: `[(input)]`. Only valid for model inputs. */
+  twoWay?: boolean;
+  /** Must be set to this literal, one of the input's options. */
+  value?: string;
 }
 
 export interface TaskChecks {
-  /** ShipUI class names the template must use (from the validator's `used` list), e.g. ShipSelect. */
+  /** Component classes the template must use. */
   components: string[];
-  /** Attribute names that must sit on some element, plain or bound: prefix, sort-handle, shSort. */
-  markers?: string[];
-  require?: Pattern[];
-  forbid?: Pattern[];
-  /** Check the component's `imports: [...]` lists every ShipUI class the template uses. Default true. */
+  /** Children each component must have in the named slot. */
+  slots?: SlotCheck[];
+  /** Inputs that must be set on the component's element. */
+  inputs?: InputCheck[];
+  /** The component class's `imports: [...]` lists every ShipUI class the template uses. Default true. */
   imports?: boolean;
 }
 
@@ -42,54 +48,63 @@ export interface Answer {
   ts: string;
 }
 
-export function loadComponents(): TemplateComponent[] {
-  if (!fs.existsSync(COMPONENTS_FILE)) {
-    throw new Error(
-      `Component data missing: ${path.relative(REPO_ROOT, COMPONENTS_FILE)}. Run \`bun mcp-server/scan.ts\` first.`
-    );
-  }
-  return JSON.parse(fs.readFileSync(COMPONENTS_FILE, 'utf-8'));
-}
-
 export function loadTasks(filter?: string[]): Task[] {
   const ids = fs
     .readdirSync(TASKS_DIR)
     .filter((d) => fs.existsSync(path.join(TASKS_DIR, d, 'task.json')))
     .sort();
-  const tasks = ids.map((id) => JSON.parse(fs.readFileSync(path.join(TASKS_DIR, id, 'task.json'), 'utf-8')) as Task);
-  if (!filter?.length) return tasks;
-  const unknown = filter.filter((f) => !ids.includes(f));
+  const unknown = (filter ?? []).filter((f) => !ids.includes(f));
   if (unknown.length) throw new Error(`Unknown task(s): ${unknown.join(', ')}`);
-  return tasks.filter((t) => filter.includes(t.id));
+  return ids
+    .filter((id) => !filter?.length || filter.includes(id))
+    .map((id) => JSON.parse(fs.readFileSync(path.join(TASKS_DIR, id, 'task.json'), 'utf-8')) as Task);
 }
 
-export function loadReference(id: string): Answer {
-  const dir = path.join(TASKS_DIR, id);
-  return {
-    html: fs.readFileSync(path.join(dir, 'reference.html'), 'utf-8'),
-    ts: fs.readFileSync(path.join(dir, 'reference.ts'), 'utf-8'),
-  };
-}
-
-/** Problems with a task file itself (shape, regexes, ids). Empty when it is fine. */
-export function lintTask(task: Task, dirName: string, components: TemplateComponent[]): string[] {
+/** Problems with a task file: its shape, and every component, slot, input and option it names. */
+export function lintTask(task: Task, dirName: string, lib: Library): string[] {
   const problems: string[] = [];
   if (task.id !== dirName) problems.push(`id "${task.id}" does not match its folder "${dirName}"`);
   for (const key of ['title', 'prompt'] as const) if (!task[key]?.trim()) problems.push(`missing ${key}`);
   if (!Array.isArray(task.tags)) problems.push('tags must be an array');
   const c = task.checks;
-  if (!c || !Array.isArray(c.components) || !c.components.length)
-    problems.push('checks.components must list at least one class');
-  const names = new Set(components.map((x) => x.name));
-  for (const n of c?.components ?? []) if (!names.has(n)) problems.push(`checks.components: unknown ShipUI class ${n}`);
-  for (const p of [...(c?.require ?? []), ...(c?.forbid ?? [])]) {
-    try {
-      new RegExp(p.re);
-    } catch (e) {
-      problems.push(`bad regex ${p.re}: ${(e as Error).message}`);
+  if (!c || !Array.isArray(c.components) || !c.components.length) {
+    return [...problems, 'checks.components must list at least one component class'];
+  }
+
+  const component = (name: string, where: string) => {
+    const found = lib.byName.get(name);
+    if (!found) problems.push(`${where}: no component ${name} in components.json`);
+    else if (found.kind === 'service') problems.push(`${where}: ${name} is a service, not usable in a template`);
+    return found?.kind === 'service' ? undefined : found;
+  };
+
+  for (const name of c.components) component(name, 'components');
+  for (const s of c.slots ?? []) {
+    const comp = component(s.component, `slots ${s.slot}`);
+    if (!comp) continue;
+    if (!c.components.includes(s.component)) problems.push(`slots: ${s.component} is not in checks.components`);
+    const alts = slotAlternatives(comp);
+    if (!alts.includes(s.slot)) {
+      problems.push(`slots: ${s.component} has no slot "${s.slot}" (has ${alts.join(', ') || 'none'})`);
     }
-    if (!p.why) problems.push(`pattern ${p.re} has no "why"`);
-    if (p.in && p.in !== 'html' && p.in !== 'ts') problems.push(`pattern ${p.re}: "in" must be html or ts`);
+  }
+  for (const i of c.inputs ?? []) {
+    const comp = component(i.component, `inputs ${i.input}`);
+    if (!comp) continue;
+    if (!c.components.includes(i.component)) problems.push(`inputs: ${i.component} is not in checks.components`);
+    const input = comp.inputs.find((x) => x.name === i.input);
+    if (!input) {
+      problems.push(`inputs: ${i.component} has no input "${i.input}"`);
+      continue;
+    }
+    if (i.twoWay && !input.twoWay && !comp.outputs.some((o) => o.name === `${i.input}Change`)) {
+      problems.push(`inputs: ${i.component}.${i.input} is not a model input, so it cannot be two-way`);
+    }
+    if (i.value !== undefined && !input.options?.includes(i.value)) {
+      problems.push(
+        `inputs: "${i.value}" is not an option of ${i.component}.${i.input} (${input.options?.join(', ') || 'no options'})`
+      );
+    }
   }
   return problems;
 }

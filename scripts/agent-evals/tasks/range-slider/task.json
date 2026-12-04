@@ -5,10 +5,10 @@
   "prompt": "Build a \"Volume\" slider from 0 to 100 bound to a signal.",
   "checks": {
     "components": ["ShipRangeSlider"],
-    "require": [
+    "slots": [
       {
-        "re": "<sh-range-slider[\\s\\S]*?<input[^>]*type=\"range\"",
-        "why": "the slider projects <input type=\"range\">"
+        "component": "ShipRangeSlider",
+        "slot": "input[type=range]"
       }
     ],
     "imports": true

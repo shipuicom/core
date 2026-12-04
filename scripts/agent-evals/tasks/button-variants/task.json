@@ -5,24 +5,21 @@
   "prompt": "Build a small form footer with an outlined \"Cancel\" button and a raised primary \"Save changes\" button, both in the small size.",
   "checks": {
     "components": ["ShipButton"],
-    "require": [
+    "inputs": [
       {
-        "re": "variant=\"outlined\"",
-        "why": "outlined is a variant value"
+        "component": "ShipButton",
+        "input": "variant",
+        "value": "outlined"
       },
       {
-        "re": "variant=\"raised\"",
-        "why": "raised is a variant value"
+        "component": "ShipButton",
+        "input": "variant",
+        "value": "raised"
       },
       {
-        "re": "size=\"small\"",
-        "why": "small is a size value"
-      }
-    ],
-    "forbid": [
-      {
-        "re": "<sh-button\\b",
-        "why": "shButton is a directive on <button>, not an element"
+        "component": "ShipButton",
+        "input": "size",
+        "value": "small"
       }
     ],
     "imports": true

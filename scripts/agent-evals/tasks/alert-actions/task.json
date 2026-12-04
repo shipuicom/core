@@ -5,17 +5,17 @@
   "prompt": "Build a warning alert titled \"Your trial ends in 3 days\" with a short description and an \"Upgrade\" button.",
   "checks": {
     "components": ["ShipAlert", "ShipButton"],
-    "markers": ["title"],
-    "require": [
+    "slots": [
       {
-        "re": "<sh-alert[^>]*color=\"warn\"",
-        "why": "a warning alert uses color=\"warn\""
+        "component": "ShipAlert",
+        "slot": "[title]"
       }
     ],
-    "forbid": [
+    "inputs": [
       {
-        "re": "<sh-button\\b",
-        "why": "shButton is a directive on <button>, not an element"
+        "component": "ShipAlert",
+        "input": "color",
+        "value": "warn"
       }
     ],
     "imports": true

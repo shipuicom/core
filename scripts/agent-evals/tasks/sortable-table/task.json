@@ -5,11 +5,10 @@
   "prompt": "Build a users table (name, email, role) where clicking a column header sorts by that column. Use the ShipUI table.",
   "checks": {
     "components": ["ShipTable", "ShipSort"],
-    "markers": ["shSort"],
-    "require": [
+    "inputs": [
       {
-        "re": "sortByColumn",
-        "why": "the active sort column is tracked with sortByColumn"
+        "component": "ShipTable",
+        "input": "sortByColumn"
       }
     ],
     "imports": true

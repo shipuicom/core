@@ -5,16 +5,14 @@
   "prompt": "Build a reorderable list of tasks where items can only be dragged by a handle icon at the start of each row.",
   "checks": {
     "components": ["ShipSortable"],
-    "markers": ["sort-handle"],
-    "require": [
+    "slots": [
       {
-        "re": "draggable",
-        "why": "sortable items are draggable"
+        "component": "ShipSortable",
+        "slot": "[sort-handle]"
       },
       {
-        "re": "createSortableManager",
-        "in": "ts",
-        "why": "the sortable is driven by createSortableManager"
+        "component": "ShipSortable",
+        "slot": "[draggable]"
       }
     ],
     "imports": true

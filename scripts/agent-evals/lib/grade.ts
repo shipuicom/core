@@ -1,12 +1,18 @@
 /**
- * Grades an agent's answer to a task: the same template checker as `ship-lint` and the MCP
- * `validate_template` tool, plus the task's own assertions.
+ * Grades an answer: the same template checker as `ship-lint` and the MCP `validate_template` tool,
+ * plus the task's checks, all resolved against the library data.
  */
+import { validateTemplate, type TemplateIssue } from '../../../projects/ship-ui/bin/src/validate-template';
 import {
-  validateTemplate,
-  type TemplateComponent,
-  type TemplateIssue,
-} from '../../../projects/ship-ui/bin/src/validate-template';
+  hasAttr,
+  inside,
+  literal,
+  matchesComponent,
+  matchesSelector,
+  parseSimple,
+  scanTags,
+  type Library,
+} from './library';
 import type { Answer, Task } from './tasks';
 
 export interface CheckResult {
@@ -41,26 +47,16 @@ export function extractAnswer(text: string): Answer {
   return { html, ts };
 }
 
-function hasMarker(html: string, marker: string): boolean {
-  const name = marker.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  // `marker`, `[marker]`, `[(marker)]` or `bind-marker` as an attribute of some tag.
-  const attr = new RegExp(`\\s(?:\\[\\(?|bind-)?${name}(?:\\)?\\])?(?=[\\s=/>]|$)`);
-  const stripped = html.replace(/<!--[\s\S]*?-->/g, '');
-  for (const tag of stripped.matchAll(/<[a-zA-Z][\w-]*(?:"[^"]*"|'[^']*'|[^'">])*>/g)) {
-    if (attr.test(tag[0])) return true;
-  }
-  return false;
-}
-
-export function grade(task: Task, answer: Answer, components: TemplateComponent[]): Grade {
+export function grade(task: Task, answer: Answer, lib: Library): Grade {
   const checks: CheckResult[] = [];
   const c = task.checks;
   const wantImports = c.imports ?? true;
+  const tags = scanTags(answer.html);
 
   checks.push({ name: 'template present', pass: answer.html.trim().length > 0 });
   if (wantImports) checks.push({ name: 'component class present', pass: /\bimports\s*:\s*\[/.test(answer.ts) });
 
-  const report = validateTemplate(answer.html, components, wantImports ? { ts: answer.ts } : {});
+  const report = validateTemplate(answer.html, lib.components, wantImports ? { ts: answer.ts } : {});
   const used = report.used.map((u) => u.name);
   checks.push({
     name: 'no validator errors',
@@ -68,21 +64,29 @@ export function grade(task: Task, answer: Answer, components: TemplateComponent[
     detail: report.errors.map((e) => e.message).join(' | ') || undefined,
   });
 
-  for (const comp of c.components) {
-    checks.push({ name: `uses ${comp}`, pass: used.includes(comp) });
+  for (const name of c.components) checks.push({ name: `uses ${name}`, pass: used.includes(name) });
+
+  for (const s of c.slots ?? []) {
+    const comp = lib.byName.get(s.component)!;
+    const sel = parseSimple(s.slot)!;
+    const pass = tags
+      .filter((t) => matchesComponent(t, comp))
+      .some((host) => inside(tags, host).some((child) => matchesSelector(child, sel)));
+    checks.push({ name: `${s.component} slot ${s.slot}`, pass });
   }
-  for (const m of c.markers ?? []) {
-    checks.push({ name: `marker ${m}`, pass: hasMarker(answer.html, m) });
-  }
-  for (const p of c.require ?? []) {
-    const src = p.in === 'ts' ? answer.ts : answer.html;
-    const pass = new RegExp(p.re).test(src);
-    checks.push({ name: `requires /${p.re}/`, pass, detail: pass ? undefined : p.why });
-  }
-  for (const p of c.forbid ?? []) {
-    const src = p.in === 'ts' ? answer.ts : answer.html;
-    const pass = !new RegExp(p.re).test(src);
-    checks.push({ name: `forbids /${p.re}/`, pass, detail: pass ? undefined : p.why });
+
+  for (const i of c.inputs ?? []) {
+    const comp = lib.byName.get(i.component)!;
+    const pass = tags
+      .filter((t) => matchesComponent(t, comp))
+      .some((t) => {
+        const a = hasAttr(t, i.input);
+        if (!a) return false;
+        if (i.twoWay && a.kind !== 'twoWay') return false;
+        return i.value === undefined || literal(a) === i.value;
+      });
+    const how = i.twoWay ? `[(${i.input})]` : i.value !== undefined ? `${i.input}="${i.value}"` : i.input;
+    checks.push({ name: `${i.component} ${how}`, pass });
   }
 
   const passed = checks.filter((x) => x.pass).length;

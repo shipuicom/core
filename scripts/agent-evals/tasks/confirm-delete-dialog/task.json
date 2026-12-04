@@ -5,20 +5,15 @@
   "prompt": "Build a \"Delete project\" button that opens a confirmation dialog, declared in the template, with Cancel and Delete buttons. Delete should be styled as dangerous.",
   "checks": {
     "components": ["ShipDialog", "ShipButton"],
-    "require": [
+    "inputs": [
       {
-        "re": "<sh-dialog[^>]*\\[\\(isOpen\\)\\]",
-        "why": "the dialog is opened through its isOpen model input"
+        "component": "ShipDialog",
+        "input": "isOpen"
       },
       {
-        "re": "color=\"error\"|\\[color\\]=\"'error'\"",
-        "why": "the delete button uses color=\"error\""
-      }
-    ],
-    "forbid": [
-      {
-        "re": "<sh-button\\b",
-        "why": "shButton is a directive on <button>, not an element"
+        "component": "ShipButton",
+        "input": "color",
+        "value": "error"
       }
     ],
     "imports": true

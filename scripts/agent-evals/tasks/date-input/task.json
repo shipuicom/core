@@ -5,10 +5,14 @@
   "prompt": "Build a \"Due date\" input field that opens a calendar picker.",
   "checks": {
     "components": ["ShipDatepickerInput"],
-    "require": [
+    "slots": [
       {
-        "re": "<sh-datepicker-input[\\s\\S]*?<input",
-        "why": "the datepicker input projects a native <input>"
+        "component": "ShipDatepickerInput",
+        "slot": "label"
+      },
+      {
+        "component": "ShipDatepickerInput",
+        "slot": "input"
       }
     ],
     "imports": true

@@ -5,17 +5,16 @@
   "prompt": "Build an app shell with a collapsible side navigation (Dashboard, Projects, Settings with icons) and a button in the main area that toggles it.",
   "checks": {
     "components": ["ShipSidenav", "ShipIcon", "ShipButton"],
-    "markers": ["sidenav"],
-    "require": [
+    "slots": [
       {
-        "re": "<sh-sidenav[^>]*\\[\\(isOpen\\)\\]",
-        "why": "the open state is the isOpen model input"
+        "component": "ShipSidenav",
+        "slot": "[sidenav]"
       }
     ],
-    "forbid": [
+    "inputs": [
       {
-        "re": "<sh-button\\b",
-        "why": "shButton is a directive on <button>, not an element"
+        "component": "ShipSidenav",
+        "input": "isOpen"
       }
     ],
     "imports": true

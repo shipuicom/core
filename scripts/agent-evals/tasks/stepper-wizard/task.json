@@ -5,10 +5,10 @@
   "prompt": "Build a three-step signup wizard (Account, Profile, Confirm) with a stepper showing the current step.",
   "checks": {
     "components": ["ShipStepper"],
-    "require": [
+    "inputs": [
       {
-        "re": "<sh-stepper[^>]*\\[\\(value\\)\\]",
-        "why": "the current step is the value model input"
+        "component": "ShipStepper",
+        "input": "value"
       }
     ],
     "imports": true

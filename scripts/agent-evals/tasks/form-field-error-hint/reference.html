@@ -1,8 +1,0 @@
-<sh-form-field>
-  <label>Bio</label>
-  <textarea [(ngModel)]="bio"></textarea>
-  <span hint>{{ bio().length }}/200</span>
-  @if (bio().length > 200) {
-    <span error>Keep it under 200 characters.</span>
-  }
-</sh-form-field>

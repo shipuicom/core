@@ -5,10 +5,10 @@
   "prompt": "Build a segmented control to switch between \"Day\", \"Week\" and \"Month\" views.",
   "checks": {
     "components": ["ShipButtonGroup"],
-    "require": [
+    "inputs": [
       {
-        "re": "<sh-button-group[^>]*\\[\\(value\\)\\]",
-        "why": "the selected segment is the value model input"
+        "component": "ShipButtonGroup",
+        "input": "value"
       }
     ],
     "imports": true

@@ -5,15 +5,18 @@
   "prompt": "Build an email input with the label \"Email\" and an envelope icon in front of the text.",
   "checks": {
     "components": ["ShipFormField", "ShipIcon"],
-    "markers": ["prefix"],
-    "require": [
+    "slots": [
       {
-        "re": "<sh-form-field[\\s\\S]*?<label[\\s\\S]*?<input",
-        "why": "the label and native input are projected"
+        "component": "ShipFormField",
+        "slot": "label"
       },
       {
-        "re": "<sh-icon[^>]*\\sprefix\\b",
-        "why": "the icon goes in the prefix slot"
+        "component": "ShipFormField",
+        "slot": "input"
+      },
+      {
+        "component": "ShipFormField",
+        "slot": "[prefix]"
       }
     ],
     "imports": true

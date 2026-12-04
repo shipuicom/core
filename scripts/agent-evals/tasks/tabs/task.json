@@ -5,10 +5,10 @@
   "prompt": "Build tabs for \"Overview\", \"Activity\" and \"Settings\" that show different content for the selected tab.",
   "checks": {
     "components": ["ShipTabs"],
-    "require": [
+    "inputs": [
       {
-        "re": "<sh-tabs[^>]*\\[\\(value\\)\\]",
-        "why": "the selected tab is the value model input"
+        "component": "ShipTabs",
+        "input": "value"
       }
     ],
     "imports": true

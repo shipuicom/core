@@ -5,18 +5,20 @@
   "prompt": "Build a \"Tags\" select where the user can pick several tags and search the options inline.",
   "checks": {
     "components": ["ShipSelect"],
-    "require": [
+    "slots": [
       {
-        "re": "selectMultiple",
-        "why": "multiple selection is the selectMultiple input"
+        "component": "ShipSelect",
+        "slot": "input"
+      }
+    ],
+    "inputs": [
+      {
+        "component": "ShipSelect",
+        "input": "selectMultiple"
       },
       {
-        "re": "inlineSearch",
-        "why": "inline search is the inlineSearch input"
-      },
-      {
-        "re": "<sh-select[\\s\\S]*?<input",
-        "why": "sh-select projects a native <input>"
+        "component": "ShipSelect",
+        "input": "inlineSearch"
       }
     ],
     "imports": true

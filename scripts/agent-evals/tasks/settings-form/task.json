@@ -5,20 +5,17 @@
   "prompt": "Build a settings form component with a language select (English, Danish, German), a toggle for \"Email notifications\" and a primary \"Save\" button.",
   "checks": {
     "components": ["ShipSelect", "ShipToggle", "ShipButton"],
-    "require": [
+    "slots": [
       {
-        "re": "<sh-select[\\s\\S]*?<input[\\s\\S]*?</sh-select>",
-        "why": "sh-select projects a native <input>"
-      },
-      {
-        "re": "<button[^>]*\\sshButton\\b",
-        "why": "the save button uses the shButton directive"
+        "component": "ShipSelect",
+        "slot": "input"
       }
     ],
-    "forbid": [
+    "inputs": [
       {
-        "re": "<sh-button\\b",
-        "why": "shButton is a directive on <button>, not an element"
+        "component": "ShipButton",
+        "input": "color",
+        "value": "primary"
       }
     ],
     "imports": true

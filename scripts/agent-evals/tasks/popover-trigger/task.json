@@ -5,16 +5,6 @@
   "prompt": "Build a \"Filters\" button that opens a popover containing a \"Only active\" toggle.",
   "checks": {
     "components": ["ShipPopover", "ShipToggle", "ShipButton"],
-    "forbid": [
-      {
-        "re": "<sh-button\\b",
-        "why": "shButton is a directive on <button>, not an element"
-      },
-      {
-        "re": "<sh-popover-trigger\\b",
-        "why": "the trigger is a projected button"
-      }
-    ],
     "imports": true
   }
 }

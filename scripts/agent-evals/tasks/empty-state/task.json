@@ -5,12 +5,6 @@
   "prompt": "Build an empty state for a projects page: an icon, the title \"No projects yet\", a sentence of help text and a primary \"New project\" button.",
   "checks": {
     "components": ["ShipLayoutEmptyState", "ShipIcon", "ShipButton"],
-    "forbid": [
-      {
-        "re": "<sh-button\\b",
-        "why": "shButton is a directive on <button>, not an element"
-      }
-    ],
     "imports": true
   }
 }

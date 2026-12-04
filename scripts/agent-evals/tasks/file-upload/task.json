@@ -5,14 +5,24 @@
   "prompt": "Build an upload field labelled \"Photos\" that accepts several PNG or JPEG files and keeps them in a signal.",
   "checks": {
     "components": ["ShipFileUpload"],
-    "require": [
+    "slots": [
       {
-        "re": "<sh-file-upload[^>]*\\[\\(files\\)\\]",
-        "why": "the files are the files model input"
+        "component": "ShipFileUpload",
+        "slot": "label"
+      }
+    ],
+    "inputs": [
+      {
+        "component": "ShipFileUpload",
+        "input": "files"
       },
       {
-        "re": "<sh-file-upload[^>]*\\saccept=",
-        "why": "accept limits the file types"
+        "component": "ShipFileUpload",
+        "input": "accept"
+      },
+      {
+        "component": "ShipFileUpload",
+        "input": "multiple"
       }
     ],
     "imports": true

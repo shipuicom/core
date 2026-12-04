@@ -13,7 +13,9 @@ import { connectMcp, runAgent, type McpHandle, type Mode } from './lib/agent';
 import { dryRun } from './lib/dry-run';
 import { extractAnswer, grade } from './lib/grade';
 import { buildReport, toMarkdown, type RunRecord } from './lib/report';
-import { EVAL_DIR, loadComponents, loadTasks, REPO_ROOT } from './lib/tasks';
+import { loadLibrary } from './lib/library';
+import { EVAL_DIR, REPO_ROOT } from './lib/paths';
+import { loadTasks } from './lib/tasks';
 
 const DEFAULT_MODEL = 'claude-sonnet-5-5';
 const DEFAULT_SERVER = path.join(REPO_ROOT, 'projects/ship-ui/bin/mcp/index.js');
@@ -72,7 +74,7 @@ const runs = Math.max(1, Number(values.runs));
 const concurrency = Math.max(1, Number(values.concurrency));
 const maxTurns = Math.max(1, Number(values['max-turns']));
 
-const components = loadComponents();
+const lib = loadLibrary();
 const tasks = loadTasks(filter);
 
 let mcp: McpHandle | undefined;
@@ -108,7 +110,7 @@ async function worker() {
       maxTurns,
       effort: values.effort,
     });
-    const g = grade(job.task, extractAnswer(result.text), components);
+    const g = grade(job.task, extractAnswer(result.text), lib);
     records.push({ task: job.task.id, mode: job.mode, run: job.run, result, grade: g });
     const calls = Object.values(result.toolCalls).reduce((a, b) => a + b, 0);
     const why = g.pass

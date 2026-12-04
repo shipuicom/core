@@ -1,67 +1,58 @@
 /**
- * Checks the suite without calling the API: every task file is well formed, every reference
- * solution passes its grader, and every deliberately broken answer in broken/ fails.
+ * Checks the suite against the current library without calling the API:
+ * - every task names only components, slots, inputs and options that exist in components.json;
+ * - a reference answer (a docs example, or one built from components.json) passes the task;
+ * - every mutation of that reference (lib/mutations.ts) fails, and so does an empty answer.
  */
-import fs from 'fs';
-import path from 'path';
 import { grade } from './grade';
-import { BROKEN_DIR, lintTask, loadComponents, loadReference, loadTasks, TASKS_DIR } from './tasks';
+import { loadLibrary } from './library';
+import { mutations } from './mutations';
+import { findReference } from './references';
+import { lintTask, loadTasks } from './tasks';
 
 export function dryRun(filter?: string[]): boolean {
-  const components = loadComponents();
+  const lib = loadLibrary();
   const tasks = loadTasks(filter);
   let ok = true;
+  let mutationCount = 0;
+  let examples = 0;
   const fail = (msg: string) => {
     ok = false;
     console.log(`FAIL ${msg}`);
   };
 
   for (const task of tasks) {
-    const problems = lintTask(task, task.id, components);
+    const problems = lintTask(task, task.id, lib);
     if (problems.length) {
-      fail(`${task.id}: task file: ${problems.join('; ')}`);
+      fail(`${task.id}: task no longer matches the library:\n       ${problems.join('\n       ')}`);
       continue;
     }
-    const ref = grade(task, loadReference(task.id), components);
-    if (!ref.pass) {
-      const failed = ref.checks.filter((c) => !c.pass).map((c) => c.name + (c.detail ? ` (${c.detail})` : ''));
-      fail(`${task.id}: reference fails: ${failed.join('; ')}`);
+    const ref = findReference(task, lib);
+    const g = grade(task, ref.answer, lib);
+    if (!g.pass) {
+      const failed = g.checks.filter((c) => !c.pass).map((c) => c.name + (c.detail ? ` (${c.detail})` : ''));
+      fail(`${task.id}: reference (${ref.source}) fails: ${failed.join('; ')}`);
       continue;
     }
-    // An empty reply must fail every task, so no task passes vacuously.
-    if (grade(task, { html: '', ts: '' }, components).pass) {
-      fail(`${task.id}: an empty answer passes`);
-      continue;
+    if (ref.source !== 'synthesized') examples++;
+    if (grade(task, { html: '', ts: '' }, lib).pass) fail(`${task.id}: an empty answer passes`);
+
+    const muts = mutations(task, ref.answer, lib);
+    const passing = muts.filter((m) => grade(task, m.answer, lib).pass);
+    for (const m of passing) fail(`${task.id}: mutation "${m.label}" still passes`);
+    if (!muts.length) fail(`${task.id}: no mutation applies`);
+    mutationCount += muts.length;
+    if (!passing.length && muts.length) {
+      console.log(
+        `ok   ${task.id}  ref: ${ref.source}; ${muts.length} mutations fail (${muts.map((m) => m.label).join(', ')})`
+      );
     }
-    console.log(`ok   ${task.id} (${ref.checks.length} checks)`);
   }
 
-  const known = new Set(fs.readdirSync(TASKS_DIR));
-  const broken = fs.existsSync(BROKEN_DIR) ? fs.readdirSync(BROKEN_DIR).filter((f) => f.endsWith('.html')) : [];
-  let brokenCount = 0;
-  for (const file of broken.sort()) {
-    const [taskId, label] = file.replace(/\.html$/, '').split('.');
-    if (!taskId || !label || !known.has(taskId)) {
-      fail(`broken/${file}: name it <task-id>.<label>.html after an existing task`);
-      continue;
-    }
-    const task = tasks.find((t) => t.id === taskId);
-    if (!task) continue; // filtered out
-    const tsFile = path.join(BROKEN_DIR, file.replace(/\.html$/, '.ts'));
-    const answer = {
-      html: fs.readFileSync(path.join(BROKEN_DIR, file), 'utf-8'),
-      ts: fs.existsSync(tsFile) ? fs.readFileSync(tsFile, 'utf-8') : loadReference(taskId).ts,
-    };
-    const g = grade(task, answer, components);
-    brokenCount++;
-    if (g.pass) fail(`broken/${file}: passes but should fail`);
-    else {
-      const why = g.checks.filter((c) => !c.pass).map((c) => c.name);
-      console.log(`ok   broken/${file} fails: ${why.join('; ')}`);
-    }
-  }
-  if (!filter?.length && brokenCount === 0) fail('no broken fixtures in broken/');
-
-  console.log(ok ? `\nDry run passed: ${tasks.length} tasks, ${brokenCount} broken fixtures.` : '\nDry run failed.');
+  console.log(
+    ok
+      ? `\nDry run passed: ${tasks.length} tasks (${examples} graded against docs examples), ${mutationCount} mutations rejected.`
+      : '\nDry run failed.'
+  );
   return ok;
 }

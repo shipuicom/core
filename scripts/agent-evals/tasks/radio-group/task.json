@@ -5,10 +5,14 @@
   "prompt": "Build a plan picker with three radio options: Free, Pro and Team. Only one can be selected.",
   "checks": {
     "components": ["ShipRadio"],
-    "require": [
+    "inputs": [
       {
-        "re": "<sh-radio[^>]*(\\[\\(?checked\\b|\\(checkedChange\\))",
-        "why": "the selection is bound through the checked model input"
+        "component": "ShipRadio",
+        "input": "checked"
+      },
+      {
+        "component": "ShipRadio",
+        "input": "label"
       }
     ],
     "imports": true
