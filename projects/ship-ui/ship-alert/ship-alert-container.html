@@ -1,9 +1,10 @@
 <div class="scroller" #scroller>
   <div class="container">
-    @for (alert of this.alertService().alertHistory(); track $index) {
+    @for (alert of this.alertService().alertHistory(); track alert.id) {
       <sh-alert
         #alerts
-        [class]="alert.type"
+        [color]="alert.type"
+        [live]="false"
         [id]="alert.id"
         [alertService]="alertService()"
         [style.transition-delay]="transitionDelay($index, true)"

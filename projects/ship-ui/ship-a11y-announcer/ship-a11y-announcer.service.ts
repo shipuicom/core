@@ -24,7 +24,8 @@ export class ShipA11yAnnouncerService {
   #platformId = inject(PLATFORM_ID);
 
   #regions = new Map<ShipA11yPoliteness, HTMLElement>();
-  #pending: ReturnType<typeof setTimeout> | null = null;
+  // One timer per region, so a polite message can't cancel a pending assertive one.
+  #pending = new Map<ShipA11yPoliteness, ReturnType<typeof setTimeout>>();
 
   /** Queue `message` for the screen reader. No-op during server-side rendering. */
   announce(message: string, politeness: ShipA11yPoliteness = 'polite'): void {
@@ -34,19 +35,20 @@ export class ShipA11yAnnouncerService {
     // Clear first so repeating the same message still produces a change the
     // screen reader will voice; the timer lets that clear actually land.
     region.textContent = '';
-    if (this.#pending) clearTimeout(this.#pending);
-    this.#pending = setTimeout(() => {
-      this.#pending = null;
-      region.textContent = message;
-    }, 100);
+    clearTimeout(this.#pending.get(politeness));
+    this.#pending.set(
+      politeness,
+      setTimeout(() => {
+        this.#pending.delete(politeness);
+        region.textContent = message;
+      }, 100)
+    );
   }
 
   /** Empty both live regions (e.g. before tearing down a noisy interaction). */
   clear(): void {
-    if (this.#pending) {
-      clearTimeout(this.#pending);
-      this.#pending = null;
-    }
+    for (const timer of this.#pending.values()) clearTimeout(timer);
+    this.#pending.clear();
     for (const region of this.#regions.values()) region.textContent = '';
   }
 
@@ -78,7 +80,8 @@ export class ShipA11yAnnouncerService {
   }
 
   ngOnDestroy(): void {
-    if (this.#pending) clearTimeout(this.#pending);
+    for (const timer of this.#pending.values()) clearTimeout(timer);
+    this.#pending.clear();
     for (const region of this.#regions.values()) region.remove();
     this.#regions.clear();
   }

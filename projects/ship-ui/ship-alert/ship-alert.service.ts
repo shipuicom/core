@@ -1,4 +1,4 @@
-import { inject, Injectable, signal } from '@angular/core';
+import { DOCUMENT, inject, Injectable, signal } from '@angular/core';
 import { generateUniqueId } from '@ship-ui/core';
 import { ShipA11yAnnouncerService } from '@ship-ui/core/ship-a11y-announcer';
 import { ShipAlertType } from './ship-alert';
@@ -21,6 +21,7 @@ export type ShipAlertItemInternal = ShipAlertItem & {
 })
 export class ShipAlertService {
   #announcer = inject(ShipA11yAnnouncerService);
+  #document = inject(DOCUMENT);
 
   /** Reactive list of active/queued alerts, newest first. */
   alertHistory = signal<ShipAlertItemInternal[]>([]);
@@ -73,8 +74,9 @@ export class ShipAlertService {
   addAlert(alert: ShipAlertItem) {
     const id = generateUniqueId();
 
-    // Toasts are otherwise invisible to screen readers; errors and warnings
-    // interrupt, everything else waits its turn.
+    // The announcer's persistent live regions are the only voice a toast has
+    // (the container renders toasts with `[live]="false"`), so each is read
+    // once. Errors and warnings interrupt, everything else waits its turn.
     this.#announcer.announce(
       alert.content ? `${alert.title}. ${alert.content}` : alert.title,
       alert.type === 'error' || alert.type === 'warn' ? 'assertive' : 'polite'
@@ -101,16 +103,26 @@ export class ShipAlertService {
 
   /** Animate out and remove the alert with the given `id` from the history. */
   removeAlert(id: string) {
+    const remove = () => this.alertHistory.update((history) => history.filter((item) => item.id !== id));
+
+    if (this.#reducedMotion()) {
+      remove();
+      return;
+    }
+
     this.alertHistory.update((history) =>
       history.map((item) => ({
         ...item,
-        animateOut: item.id === id ? false : item.animateOut,
+        animateOut: item.id === id ? true : item.animateOut,
       }))
     );
 
-    setTimeout(() => {
-      this.alertHistory.update((history) => history.filter((item) => item.id !== id));
-    }, 300);
+    // Matches the `--alert-ad` transition in ship-alert.scss.
+    setTimeout(remove, 400);
+  }
+
+  #reducedMotion() {
+    return !!this.#document.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   }
 
   /** Mark the alert with the given `id` as closed without removing it from the history. */
