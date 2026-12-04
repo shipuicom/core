@@ -1,5 +1,5 @@
-<sh-virtual-scroll>
-  @for (item of items(); track item) {
-    <div #item class="item">{{ item }}</div>
-  }
+<sh-virtual-scroll [items]="items()">
+  <ng-template shVirtualItem let-item>
+    <div class="item">{{ item }}</div>
+  </ng-template>
 </sh-virtual-scroll>

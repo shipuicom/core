@@ -1,141 +1,108 @@
-import { ChangeDetectionStrategy, ChangeDetectorRef, Component, effect, ElementRef, inject, Renderer2, signal, viewChild, viewChildren, ViewEncapsulation } from '@angular/core';
-import { ShipVirtualWindow } from './virtual-window';
+import { NgTemplateOutlet } from '@angular/common';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  contentChild,
+  Directive,
+  input,
+  TemplateRef,
+  viewChild,
+  ViewEncapsulation,
+} from '@angular/core';
+import { ShipVirtualScrollDirective } from './ship-virtual-scroll-directive';
 
+export interface ShipVirtualItemContext<T> {
+  /** The item. */
+  $implicit: T;
+  /** The item's index in the full list. */
+  index: number;
+}
+
+/**
+ * Marks the row template of `sh-virtual-scroll`. The component stamps it once
+ * per mounted item; give it a single root element so each row is one measurable box.
+ *
+ * ```html
+ * <sh-virtual-scroll [items]="items()">
+ *   <ng-template shVirtualItem let-item let-i="index">
+ *     <div class="row">{{ i }}: {{ item.label }}</div>
+ *   </ng-template>
+ * </sh-virtual-scroll>
+ * ```
+ */
+@Directive({
+  selector: 'ng-template[shVirtualItem]',
+})
+export class ShipVirtualItem<T> {
+  /** Optional: pass the list again to type `let-item` in the template. */
+  shVirtualItem = input<readonly T[] | '' | undefined>();
+
+  static ngTemplateContextGuard<T>(_dir: ShipVirtualItem<T>, ctx: unknown): ctx is ShipVirtualItemContext<T> {
+    return true;
+  }
+}
+
+/**
+ * Drop-in virtualized list: owns the scroll viewport and mounts only the
+ * items in view (plus `overscan` pixels each side) from the `shVirtualItem`
+ * template. Built on `ShipVirtualScrollDirective` and `ShipVirtualWindow`.
+ */
 @Component({
   selector: 'sh-virtual-scroll',
   styleUrl: './ship-virtual-scroll.scss',
   encapsulation: ViewEncapsulation.None,
-  imports: [],
+  imports: [NgTemplateOutlet, ShipVirtualScrollDirective],
   template: `
-    <div class="viewport" #viewport tabindex="0" role="region" aria-label="Virtualized list" (scroll)="onScroll()">
-      <div class="total-height" [style.height]="totalHeight() + 'px'"></div>
-      <div class="items-container" [style.transform]="'translateY(' + translateY() + 'px)'">
-        <ng-content />
+    <div class="viewport" tabindex="0" role="region" [attr.aria-label]="label()">
+      <div
+        class="items"
+        [shVirtualScroll]="items().length"
+        [virtualEstimate]="estimate()"
+        [virtualOverscan]="overscan()">
+        @if (itemTemplate(); as tpl) {
+          @for (item of visibleItems(); track trackItem(start() + $index, item)) {
+            <ng-container *ngTemplateOutlet="tpl; context: { $implicit: item, index: start() + $index }" />
+          }
+        }
       </div>
     </div>
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class ShipVirtualScroll {
-  #changeRef = inject(ChangeDetectorRef);
-  #renderer = inject(Renderer2);
-  #hostElement = inject(ElementRef);
+export class ShipVirtualScroll<T = unknown> {
+  /** The full list. Only the visible slice is rendered. */
+  items = input.required<readonly T[]>();
+  /** Pixel height assumed for a row until it has been measured. */
+  estimate = input(36);
+  /** Pixels of content kept mounted beyond each viewport edge. */
+  overscan = input(200);
+  /** Identity of a row across scrolls and list changes. Defaults to the item itself. */
+  trackBy = input<(index: number, item: T) => unknown>((_, item) => item);
+  /** Accessible name of the scroll region. */
+  label = input('Virtualized list');
 
-  viewportRef = viewChild.required<ElementRef<HTMLDivElement>>('viewport');
-  itemElements = viewChildren<ElementRef>('item');
+  protected itemTemplate = contentChild(ShipVirtualItem, { read: TemplateRef });
+  private readonly vs = viewChild(ShipVirtualScrollDirective);
 
-  /** Pixels of content considered visible beyond each viewport edge. */
-  bufferSize = signal(10);
+  /** First mounted index. */
+  readonly start = computed(() => this.vs()?.start() ?? 0);
+  /** Exclusive end of the mounted range. */
+  readonly end = computed(() => this.vs()?.end() ?? 0);
 
-  /**
-   * The shared windowing engine — the same one `ShipVirtualScrollDirective`
-   * uses and that `ShipVirtualWindow` exposes for direct use.
-   */
-  readonly window = new ShipVirtualWindow({ count: 0, overscan: 10 });
+  protected visibleItems = computed(() => this.items().slice(this.start(), this.end()));
 
-  readonly startIndex = this.window.start;
-  readonly endIndex = this.window.end;
-  readonly translateY = this.window.padStart;
-  readonly totalHeight = this.window.totalSize;
-  numberOfRenderedItems = signal(0);
-
-  #resizeObserver: ResizeObserver | null = null;
-  #hostResizeObserver: ResizeObserver | null = null;
-
-  #bufferEffect = effect(() => {
-    this.window.setOverscan(this.bufferSize());
-  });
-
-  #totalHeightEffect = effect(() => {
-    const _ = this.totalHeight();
-    this.#changeRef.detectChanges();
-  });
-
-  #itemElementsEffect = effect(() => {
-    const itemElements = this.itemElements();
-
-    if (this.#resizeObserver && itemElements) {
-      this.#resizeObserver.disconnect();
-      this.numberOfRenderedItems.set(itemElements.length);
-      this.window.setCount(itemElements.length);
-
-      for (const el of itemElements) {
-        this.#resizeObserver.observe(el.nativeElement);
-      }
-
-      this.window.measureElements(
-        itemElements.map((el) => el.nativeElement as HTMLElement),
-        0
-      );
-      this.#updateWindow();
-    }
-  });
-
-  ngAfterViewInit() {
-    this.#setupHostResizeObserver();
-    this.#setupResizeObserver();
-    this.#changeRef.detectChanges();
+  protected trackItem(index: number, item: T): unknown {
+    return this.trackBy()(index, item);
   }
 
-  onScroll() {
-    this.#updateWindow();
+  /** Scroll so the item at `index` sits at the top of the viewport. */
+  scrollToIndex(index: number): void {
+    this.vs()?.scrollToIndex(index);
   }
 
-  #updateWindow() {
-    const viewport = this.viewportRef()?.nativeElement;
-    if (!viewport) return;
-    this.window.update(viewport.scrollTop, viewport.clientHeight);
-  }
-
-  #setupHostResizeObserver() {
-    if (typeof ResizeObserver === 'undefined') return;
-    this.#hostResizeObserver = new ResizeObserver((entries) => {
-      const hostElement = entries[0];
-      if (hostElement) {
-        const newHeight = hostElement.contentRect.height;
-        this.#renderer.setStyle(this.viewportRef().nativeElement, 'height', `${newHeight}px`);
-        this.#updateWindow();
-      }
-    });
-
-    this.#hostResizeObserver.observe(this.#hostElement.nativeElement);
-  }
-
-  #setupResizeObserver() {
-    if (typeof ResizeObserver === 'undefined') return;
-    this.#resizeObserver = new ResizeObserver((entries) => {
-      let didUpdate = false;
-
-      for (const entry of entries) {
-        const index = this.itemElements().findIndex((el) => el.nativeElement === entry.target);
-
-        if (index !== -1) {
-          didUpdate = this.window.measure(index, entry.contentRect.height) || didUpdate;
-        }
-      }
-
-      if (didUpdate) {
-        this.#updateWindow();
-      }
-    });
-  }
-
-  #cleanupResizeObserver() {
-    if (this.#resizeObserver) {
-      this.#resizeObserver.disconnect();
-      this.#resizeObserver = null;
-    }
-  }
-
-  #cleanupHostResizeObserver() {
-    if (this.#hostResizeObserver) {
-      this.#hostResizeObserver.disconnect();
-      this.#hostResizeObserver = null;
-    }
-  }
-
-  ngOnDestroy() {
-    this.#cleanupResizeObserver();
-    this.#cleanupHostResizeObserver();
+  /** Recompute the window now (e.g. after resizing rows imperatively). */
+  refresh(): void {
+    this.vs()?.refresh();
   }
 }
