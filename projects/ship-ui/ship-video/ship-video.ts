@@ -1,5 +1,6 @@
 import { isPlatformBrowser } from '@angular/common';
 import {
+  booleanAttribute,
   ChangeDetectionStrategy,
   Component,
   computed,
@@ -17,7 +18,7 @@ import {
   viewChild,
   ViewEncapsulation,
 } from '@angular/core';
-import { shipComponentClasses, ShipColor } from '@ship-ui/core';
+import { shipComponentClasses, ShipColor, optionalBooleanAttribute } from '@ship-ui/core';
 import { ShipIcon } from '@ship-ui/core/ship-icon';
 import type { ShipVideoEngine, ShipVideoEngineError, ShipVideoQualityLevel } from './engine/types';
 import { ShipVideoControls } from './ship-video-controls';
@@ -84,7 +85,7 @@ function isHlsSource(source: ShipVideoSource | undefined): boolean {
     '(keydown)': 'onKeydown($event)',
     '(pointerdown)': 'onHostPointerDown($event)',
     '(pointermove)': 'wakeControls()',
-    '(pointerleave)': 'sleepControls()',
+    '(pointerleave)': 'onHostPointerLeave($event)',
     '(document:fullscreenchange)': 'syncFullscreenState()',
     '(document:visibilitychange)': 'syncVisibility()',
   },
@@ -242,7 +243,7 @@ export class ShipVideo {
   /** Subtitle/caption tracks (WebVTT). */
   tracks = input<ShipVideoTrack[]>([]);
   /** Loops the content video when `true`. */
-  loop = input(false);
+  loop = input<boolean, boolean | string>(false, { transform: booleanAttribute });
   /** Preload strategy of the content video. */
   preload = input<'auto' | 'metadata' | 'none'>('metadata');
   /**
@@ -254,13 +255,13 @@ export class ShipVideo {
    */
   firstFrame = input<boolean | number>(true);
   /** Defers all network work until the player nears the viewport. */
-  lazy = input(false);
+  lazy = input<boolean, boolean | string>(false, { transform: booleanAttribute });
   /** localStorage key for resuming playback position. */
   resumeKey = input<string | null>(null);
   /** Speeds offered by the settings menu. */
   playbackRates = input<number[]>([0.5, 1, 1.25, 1.5, 2]);
   /** When `false`, the player ignores clicks/keyboard — a wrapper (editor) drives it. */
-  interactive = input(true);
+  interactive = input<boolean, boolean | string>(true, { transform: booleanAttribute });
   /**
    * `crossorigin` for the media elements. Required for auto first-frame
    * scoring and canvas capture of cross-origin media whose server sends CORS
@@ -273,7 +274,7 @@ export class ShipVideo {
   /** Chrome variant: `base` (scrubber above buttons) or `edge` (scrubber flush with the bottom edge). */
   variant = input<ShipVideoVariant | null>(null);
   /** When `true`, renders the player with sharp (non-rounded) corners. */
-  sharp = input<boolean | undefined>(undefined);
+  sharp = input<boolean | undefined, unknown>(undefined, { transform: optionalBooleanAttribute });
 
   /** Two-way bound volume from `0` to `1`. */
   volume = model(1);
@@ -1056,7 +1057,12 @@ export class ShipVideo {
       if (this.state.playing() && !keyboardFocused) {
         this.state.controlsVisible.set(false);
       }
-    }, CONTROLS_IDLE_TIMEOUT);
+    }, idleTimeout);
+  }
+
+  onHostPointerLeave(event: PointerEvent) {
+    // a lifted finger or pen also "leaves" the host, right after every tap; only a mouse leaving hides the bar
+    if (event.pointerType === 'mouse') this.sleepControls();
   }
 
   sleepControls() {

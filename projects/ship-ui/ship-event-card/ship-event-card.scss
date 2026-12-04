@@ -1,18 +1,19 @@
 @use 'helpers' as *;
 
-$shipEventCard: true !default;
-
-@if $shipEventCard == true {
+@layer ship {
   sh-event-card {
+    --ec-py: var(--pad-y-5);
+    --ec-px: var(--pad-x-5);
+
     display: flex;
-    gap: p2r(8);
+    gap: var(--gap-x-2);
     width: 100%;
-    padding: p2r(16);
+    padding: var(--ec-py) var(--ec-px);
 
     .content {
       display: flex;
       flex-direction: column;
-      gap: p2r(4);
+      gap: var(--gap-y-1);
       flex: 1;
 
       > * {
@@ -32,7 +33,7 @@ $shipEventCard: true !default;
     .actions [actions],
     .actions {
       display: flex;
-      gap: p2r(8);
+      gap: var(--gap-x-2);
       align-items: center;
 
       [shButton] {

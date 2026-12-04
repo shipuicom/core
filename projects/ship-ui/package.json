@@ -1,11 +1,10 @@
 {
   "name": "@ship-ui/core",
   "license": "MIT",
-  "version": "0.25.6",
+  "version": "0.27.2",
   "peerDependencies": {
     "@angular/common": ">=20",
-    "@angular/core": ">=20",
-    "@modelcontextprotocol/sdk": ">=1.25"
+    "@angular/core": ">=20"
   },
   "homepage": "https://shipui.com",
   "repository": {
@@ -30,7 +29,11 @@
   "bin": {
     "ship-fg": "./bin/ship-fg.mjs",
     "ship-fg-ts": "./bin/ship-fg.ts",
-    "ship-mcp": "./bin/mcp/index.js"
+    "ship-migrate": "./bin/ship-migrate.mjs",
+    "ship-styles": "./bin/ship-styles.mjs",
+    "ship-mcp": "./bin/mcp/index.js",
+    "ship-lint": "./bin/ship-lint.mjs",
+    "ship-ai": "./bin/ship-ai.mjs"
   },
   "libraryIcons": [
     "upload-simple",
@@ -104,7 +107,14 @@
     "folder",
     "chart-bar",
     "gear",
-    "circle"
+    "circle",
+    "arrows-down-up",
+    "file",
+    "folder-open",
+    "list-magnifying-glass",
+    "lightbulb",
+    "code-block",
+    "table"
   ],
   "exports": {
     ".": {

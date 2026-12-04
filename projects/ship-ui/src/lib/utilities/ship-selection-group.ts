@@ -1,11 +1,20 @@
-import { Directive, ElementRef, HostListener, effect, inject, model, input, booleanAttribute } from '@angular/core';
+import { Directive, ElementRef, effect, inject, model, input, booleanAttribute } from '@angular/core';
 import { contentProjectionSignal } from './content-projection-signal';
 import { ShipA11yKeybindingsService } from '@ship-ui/core/ship-a11y-keybindings';
 
-@Directive()
+@Directive({
+  host: {
+    '(click)': 'onClick($event.target)',
+    '(keydown)': 'onKeyDown($event)',
+  },
+})
 export abstract class ShipSelectionGroup<T = any> {
   hostElement = inject(ElementRef<HTMLElement>).nativeElement;
   #keybindings = inject(ShipA11yKeybindingsService);
+  // Elements the group stamped state/tabindex on, so it can undo only its own
+  // changes when an item turns into a plain (non-selectable) one.
+  #stampedItems = new WeakSet<HTMLElement>();
+  #stampedFocusables = new WeakSet<HTMLElement>();
 
   items: import('@angular/core').Signal<HTMLElement[]>;
 
@@ -68,9 +77,15 @@ export abstract class ShipSelectionGroup<T = any> {
           item.setAttribute('role', this.options.itemRole);
         }
 
+        if (!this.isSelectableItem(item)) {
+          this.#releasePlainItem(item, activeAttr);
+          return;
+        }
+
         const itemValue = item.getAttribute('value');
         const hasValueAttr = itemValue !== null || item.hasAttribute('value');
-        
+        this.#stampedItems.add(item);
+
         let isSelected = false;
         if (hasValueAttr) {
           isSelected = itemValue === String(selectedValue) || (itemValue === '' && (selectedValue === null || selectedValue === ''));
@@ -101,7 +116,10 @@ export abstract class ShipSelectionGroup<T = any> {
         // own tab stops — the item itself carries focus and state.
         item
           .querySelectorAll<HTMLElement>('a[href], button, input, select, textarea, [tabindex]:not([tabindex="-1"])')
-          .forEach((focusable) => focusable.setAttribute('tabindex', '-1'));
+          .forEach((focusable) => {
+            focusable.setAttribute('tabindex', '-1');
+            this.#stampedFocusables.add(focusable);
+          });
       });
 
       // With no current selection there is no tabindex="0" roving anchor, so
@@ -122,7 +140,37 @@ export abstract class ShipSelectionGroup<T = any> {
     return true;
   }
 
-  @HostListener('click', ['$event.target'])
+  /**
+   * Whether an item takes part in selection and roving focus. Items with a
+   * `value` or a link (`routerLink`/`href`) always do; in groups whose items
+   * carry a composite role (tabs, options) every item does. A plain action
+   * button in a role-less group (e.g. `sh-button-group`) does not: it stays a
+   * normal tab stop with no pressed state.
+   */
+  protected isSelectableItem(item: HTMLElement): boolean {
+    return (
+      !!this.options?.itemRole ||
+      item.hasAttribute('value') ||
+      item.hasAttribute('routerlink') ||
+      item.hasAttribute('href')
+    );
+  }
+
+  #releasePlainItem(item: HTMLElement, activeAttr: string) {
+    if (this.#stampedItems.has(item)) {
+      this.#stampedItems.delete(item);
+      item.removeAttribute(activeAttr);
+      item.removeAttribute('tabindex');
+      item.classList.remove(this.activeClass);
+    }
+    item.querySelectorAll<HTMLElement>('[tabindex]').forEach((focusable) => {
+      if (this.#stampedFocusables.has(focusable)) {
+        this.#stampedFocusables.delete(focusable);
+        focusable.removeAttribute('tabindex');
+      }
+    });
+  }
+
   onClick(target: EventTarget | null) {
     if (!this.selectionEnabled()) return;
 
@@ -143,11 +191,13 @@ export abstract class ShipSelectionGroup<T = any> {
     }
   }
 
-  @HostListener('keydown', ['$event'])
   onKeyDown(event: KeyboardEvent) {
     if (!this.selectionEnabled()) return;
 
     const targetEl = event.target as HTMLElement;
+    const targetItem = this.items().find((candidate) => candidate === targetEl || candidate.contains(targetEl));
+    // Plain action items are ordinary buttons: leave their keys alone.
+    if (targetItem && !this.isSelectableItem(targetItem)) return;
 
     if (this.#keybindings.matches(event, 'selection-group.select')) {
       const item = this.items().find((candidate) => candidate === targetEl || candidate.contains(targetEl));

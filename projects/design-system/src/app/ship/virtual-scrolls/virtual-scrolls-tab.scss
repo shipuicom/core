@@ -6,5 +6,6 @@
 
 .my-item {
   padding: 10px;
-  border-bottom: 1px solid #ccc;
+  border-bottom: 1px solid var(--base-4);
+  color: var(--base-12);
 }

@@ -1,0 +1,20 @@
+{
+  "id": "date-input",
+  "title": "Date input with a picker",
+  "tags": ["slots", "imports"],
+  "prompt": "Build a \"Due date\" input field that opens a calendar picker.",
+  "checks": {
+    "components": ["ShipDatepickerInput"],
+    "slots": [
+      {
+        "component": "ShipDatepickerInput",
+        "slot": "label"
+      },
+      {
+        "component": "ShipDatepickerInput",
+        "slot": "input"
+      }
+    ],
+    "imports": true
+  }
+}

@@ -1,8 +1,8 @@
 @use 'helpers' as *;
-$shipBlueprint: true !default;
 
-@if $shipBlueprint == true {
+@layer ship {
   sh-blueprint {
+    --bp-grid-c: var(--base-4);
     --bp-bg: var(--base-1);
     --bp-icon-c: var(--base-6);
     --bp-stroke-c: var(--base-7);
@@ -39,7 +39,7 @@ $shipBlueprint: true !default;
       background-color: var(--base-2);
       border: var(--border-10);
       padding: p2r(8);
-      gap: p2r(8);
+      gap: var(--gap-x-2);
       border-radius: var(--shape-2);
       transform: translate(-50%, -50%);
       z-index: 100;
@@ -73,7 +73,7 @@ $shipBlueprint: true !default;
       position: absolute;
       top: p2r(8);
       right: p2r(8);
-      gap: p2r(8);
+      gap: var(--gap-x-2);
       display: flex;
       align-items: center;
       z-index: 1000;
@@ -155,7 +155,7 @@ $shipBlueprint: true !default;
     .ports {
       padding: p2r(8 0);
       display: flex;
-      gap: p2r(8);
+      gap: var(--gap-x-2);
     }
 
     .inputs,
@@ -185,7 +185,7 @@ $shipBlueprint: true !default;
 
     .port-wrap {
       display: flex;
-      gap: p2r(4);
+      gap: var(--gap-x-1);
       align-items: center;
     }
 

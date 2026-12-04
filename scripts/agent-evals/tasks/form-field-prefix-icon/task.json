@@ -1,0 +1,24 @@
+{
+  "id": "form-field-prefix-icon",
+  "title": "Form field with a prefix icon",
+  "tags": ["slots", "imports"],
+  "prompt": "Build an email input with the label \"Email\" and an envelope icon in front of the text.",
+  "checks": {
+    "components": ["ShipFormField", "ShipIcon"],
+    "slots": [
+      {
+        "component": "ShipFormField",
+        "slot": "label"
+      },
+      {
+        "component": "ShipFormField",
+        "slot": "input"
+      },
+      {
+        "component": "ShipFormField",
+        "slot": "[prefix]"
+      }
+    ],
+    "imports": true
+  }
+}

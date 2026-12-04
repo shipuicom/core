@@ -1,9 +1,9 @@
 @use 'helpers' as *;
 
-$shipMenu: true !default;
-
-@if $shipMenu == true {
+@layer ship {
   sh-menu {
+    --menu-py: var(--pad-y-3);
+    --menu-px: var(--pad-x-3);
     --menu-mh: #{p2r(320)};
 
     display: inline-flex;
@@ -141,14 +141,14 @@ $shipMenu: true !default;
       position: relative;
       display: flex;
       flex-direction: column;
-      gap: p2r(4);
+      gap: var(--gap-y-1);
       padding: 0;
       margin: 0;
       max-height: var(--menu-mh);
       overflow: auto;
 
-      sh-menu:first-child,
-      button:first-child {
+      > sh-menu:first-child,
+      > button:first-child {
         margin-top: p2r(8);
       }
 
@@ -177,7 +177,7 @@ $shipMenu: true !default;
       [title] {
         font: var(--paragraph-30);
         color: var(--base-8);
-        padding: p2r(8 12);
+        padding: var(--menu-py) var(--menu-px);
         margin: 0;
         user-select: none;
         position: relative;
@@ -186,15 +186,18 @@ $shipMenu: true !default;
         background-color: var(--base-1);
       }
 
-      button {
+      // Menu items only. Content embedded in the options (a datepicker, a
+      // form-field popover) brings its own buttons, which must keep their
+      // own layout.
+      button:not(sh-datepicker *, sh-form-field-popover *) {
         display: flex;
         justify-content: flex-start;
         align-items: center;
         text-align: left;
         height: auto;
         margin: p2r(0 8);
-        padding: p2r(4 8);
-        gap: p2r(0 8);
+        padding: var(--pad-y-2) var(--pad-x-2);
+        gap: 0 var(--gap-x-2);
         width: calc(100% - #{p2r(16)});
         border-radius: var(--shape-2);
         appearance: none;
@@ -211,7 +214,7 @@ $shipMenu: true !default;
           min-height: p2r(24);
           display: inline-block;
           width: 0;
-          margin-right: p2r(-8);
+          margin-right: calc(var(--gap-x-2) * -1);
         }
 
         &:active {

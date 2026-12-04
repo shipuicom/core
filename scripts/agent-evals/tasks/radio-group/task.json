@@ -1,0 +1,20 @@
+{
+  "id": "radio-group",
+  "title": "Radio choice of plans",
+  "tags": ["model-input", "imports"],
+  "prompt": "Build a plan picker with three radio options: Free, Pro and Team. Only one can be selected.",
+  "checks": {
+    "components": ["ShipRadio"],
+    "inputs": [
+      {
+        "component": "ShipRadio",
+        "input": "checked"
+      },
+      {
+        "component": "ShipRadio",
+        "input": "label"
+      }
+    ],
+    "imports": true
+  }
+}

@@ -1,9 +1,7 @@
 @use 'helpers' as *;
 
-$shipThemeToggle: true !default;
-
-@if $shipThemeToggle == true {
-  ship-theme-toggle {
+@layer ship {
+  sh-theme-toggle {
     display: flex;
     align-items: center;
     justify-content: center;

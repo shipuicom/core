@@ -27,6 +27,11 @@ export const routes: Routes = [
         path: 'theme-editor',
         loadComponent: () => import('./theme-editor/theme-editor'),
       },
+      { path: 'theming', loadComponent: () => import('./guides/theming/theming') },
+      { path: 'palettes', loadComponent: () => import('./guides/palettes/palettes') },
+      { path: 'spacing', loadComponent: () => import('./guides/spacing/spacing') },
+      { path: 'tooling', loadComponent: () => import('./guides/tooling/tooling') },
+      { path: 'upgrading', loadComponent: () => import('./guides/upgrading/upgrading') },
       {
         path: 'theme-toggle',
         loadComponent: () => import('./ship/theme-toggle/theme-toggle'),
@@ -45,6 +50,16 @@ export const routes: Routes = [
           { path: '', loadComponent: () => import('./ship/buttons/buttons-overview') },
           { path: 'api', loadComponent: () => import('./ship/buttons/buttons-api') },
           { path: 'examples', loadComponent: () => import('./ship/buttons/buttons-examples') },
+          fallbackOverview,
+        ],
+      },
+      {
+        path: 'avatars',
+        loadComponent: () => import('./ship/avatars/avatars'),
+        children: [
+          { path: '', loadComponent: () => import('./ship/avatars/avatars-overview') },
+          { path: 'api', loadComponent: () => import('./ship/avatars/avatars-api') },
+          { path: 'examples', loadComponent: () => import('./ship/avatars/avatars-examples') },
           fallbackOverview,
         ],
       },
@@ -180,10 +195,6 @@ export const routes: Routes = [
         ],
       },
       {
-        path: 'form-fields-experimental',
-        loadComponent: () => import('./ship/form-fields/examples/experimental-form-field/experimental-form-field'),
-      },
-      {
         path: 'sidenavs',
         loadComponent: () => import('./ship/sidenavs/sidenavs'),
         children: [
@@ -290,12 +301,42 @@ export const routes: Routes = [
         ],
       },
       {
+        path: 'code-inputs',
+        loadComponent: () => import('./ship/code-inputs/code-inputs'),
+        children: [
+          { path: '', loadComponent: () => import('./ship/code-inputs/code-inputs-overview') },
+          { path: 'api', loadComponent: () => import('./ship/code-inputs/code-inputs-api') },
+          { path: 'examples', loadComponent: () => import('./ship/code-inputs/code-inputs-examples') },
+          fallbackOverview,
+        ],
+      },
+      {
         path: 'range-sliders',
         loadComponent: () => import('./ship/range-sliders/range-sliders'),
         children: [
           { path: '', loadComponent: () => import('./ship/range-sliders/range-sliders-overview') },
           { path: 'api', loadComponent: () => import('./ship/range-sliders/range-sliders-api') },
           { path: 'examples', loadComponent: () => import('./ship/range-sliders/range-sliders-examples') },
+          fallbackOverview,
+        ],
+      },
+      {
+        path: 'layouts',
+        loadComponent: () => import('./ship/layouts/layouts'),
+        children: [
+          { path: '', loadComponent: () => import('./ship/layouts/layouts-overview') },
+          { path: 'api', loadComponent: () => import('./ship/layouts/layouts-api') },
+          { path: 'examples', loadComponent: () => import('./ship/layouts/layouts-examples') },
+          fallbackOverview,
+        ],
+      },
+      {
+        path: 'blocks',
+        loadComponent: () => import('./ship/blocks/blocks'),
+        children: [
+          { path: '', loadComponent: () => import('./ship/blocks/blocks-overview') },
+          { path: 'api', loadComponent: () => import('./ship/blocks/blocks-api') },
+          { path: 'examples', loadComponent: () => import('./ship/blocks/blocks-examples') },
           fallbackOverview,
         ],
       },
@@ -412,6 +453,45 @@ export const routes: Routes = [
         ],
       },
       {
+        path: 'chart-sparkline',
+        loadComponent: () => import('./ship/chart-sparkline/chart-sparkline'),
+        children: [
+          { path: '', loadComponent: () => import('./ship/chart-sparkline/chart-sparkline-overview') },
+          { path: 'api', loadComponent: () => import('./ship/chart-sparkline/chart-sparkline-api') },
+          { path: 'examples', loadComponent: () => import('./ship/chart-sparkline/chart-sparkline-examples') },
+          fallbackOverview,
+        ],
+      },
+      {
+        path: 'view-transitions',
+        loadComponent: () => import('./ship/view-transitions/view-transitions'),
+        children: [
+          { path: '', loadComponent: () => import('./ship/view-transitions/view-transitions-overview') },
+          { path: 'api', loadComponent: () => import('./ship/view-transitions/view-transitions-api') },
+          {
+            path: 'examples',
+            loadComponent: () => import('./ship/view-transitions/view-transitions-examples'),
+            // The phone demo's routes: '' is the Home tab so /examples renders something on load.
+            children: [
+              { path: '', loadComponent: () => import('./ship/view-transitions/examples/phone-navigation/pages/home') },
+              {
+                path: 'search',
+                loadComponent: () => import('./ship/view-transitions/examples/phone-navigation/pages/search'),
+              },
+              {
+                path: 'profile',
+                loadComponent: () => import('./ship/view-transitions/examples/phone-navigation/pages/profile'),
+              },
+              {
+                path: 'detail/:id',
+                loadComponent: () => import('./ship/view-transitions/examples/phone-navigation/pages/detail'),
+              },
+            ],
+          },
+          fallbackOverview,
+        ],
+      },
+      {
         path: 'input-mask',
         loadComponent: () => import('./ship/input-mask/input-mask'),
         children: [
@@ -447,6 +527,32 @@ export const routes: Routes = [
       {
         path: 'window-manager',
         loadComponent: () => import('./ship/window-manager/window-manager'),
+        children: [
+          { path: '', loadComponent: () => import('./ship/window-manager/window-manager-overview') },
+          { path: 'api', loadComponent: () => import('./ship/window-manager/window-manager-api') },
+          { path: 'examples', loadComponent: () => import('./ship/window-manager/window-manager-examples') },
+          fallbackOverview,
+        ],
+      },
+      {
+        path: 'breadcrumbs',
+        loadComponent: () => import('./ship/breadcrumbs/breadcrumbs'),
+        children: [
+          { path: '', loadComponent: () => import('./ship/breadcrumbs/breadcrumbs-overview') },
+          { path: 'api', loadComponent: () => import('./ship/breadcrumbs/breadcrumbs-api') },
+          { path: 'examples', loadComponent: () => import('./ship/breadcrumbs/breadcrumbs-examples') },
+          fallbackOverview,
+        ],
+      },
+      {
+        path: 'chats',
+        loadComponent: () => import('./ship/chats/chats'),
+        children: [
+          { path: '', loadComponent: () => import('./ship/chats/chats-overview') },
+          { path: 'api', loadComponent: () => import('./ship/chats/chats-api') },
+          { path: 'examples', loadComponent: () => import('./ship/chats/chats-examples') },
+          fallbackOverview,
+        ],
       },
       {
         path: 'kbds',

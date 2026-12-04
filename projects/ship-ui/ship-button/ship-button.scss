@@ -1,22 +1,29 @@
 @use 'helpers' as *;
-$shipButton: true !default;
-$shipButtonShadow: false !default;
 
-@if $shipButton == true {
+@layer ship {
+  // Skin: the surface comes from the sheet; filled variants get a stronger press overlay.
+  [shButton] {
+    &.raised,
+    &.flat {
+      --btn-o-a: 0.1;
+    }
+  }
+
   [shButton] {
     --btn-h: #{p2r(40)};
     --btn-mw: #{p2r(40)};
     --btn-f: var(--paragraph-20);
-    --btn-a-opacity: 0.05;
+    --btn-py: 0;
+    --btn-px: var(--pad-x-3);
+    --btn-o-a: 0.05;
 
-    --btn-bs: var(--ship-button-shadow, none);
 
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: p2r(11);
     position: relative;
-    padding: p2r(0 12);
+    padding: var(--btn-py) var(--btn-px);
     transition: color 80ms linear;
     min-width: var(--btn-mw);
     cursor: pointer;
@@ -38,7 +45,7 @@ $shipButtonShadow: false !default;
       content: '';
       position: absolute;
       inset: 0;
-      background: radial-gradient(#000 30%, rgba(0, 0, 0, 0));
+      background: radial-gradient(var(--dark-text) 30%, transparent);
       opacity: 0;
       transition: opacity 175ms linear;
     }
@@ -47,13 +54,8 @@ $shipButtonShadow: false !default;
       transform: scale(0.98);
 
       &:before {
-        opacity: var(--btn-a-opacity);
+        opacity: var(--btn-o-a);
       }
-    }
-
-    &.raised,
-    &.flat {
-      --btn-a-opacity: 0.1;
     }
 
     sh-icon {
@@ -78,7 +80,7 @@ $shipButtonShadow: false !default;
       --btn-mw: #{p2r(32)};
       --btn-f: var(--paragraph-30);
 
-      padding: p2r(0 8);
+      --btn-px: var(--pad-x-2);
       gap: p2r(5);
 
       sh-icon {
@@ -99,8 +101,8 @@ $shipButtonShadow: false !default;
       --btn-mw: #{p2r(24)};
       --btn-f: var(--paragraph-40);
 
-      padding: p2r(0 8);
-      gap: p2r(4);
+      --btn-px: var(--pad-x-2);
+      gap: var(--gap-x-1);
 
       sh-icon {
         font-size: p2r(12);

@@ -1,53 +1,75 @@
 @use 'helpers' as *;
-@use './ship-list-item' as *;
-@use '../ship-sortable/ship-sortable.scss';
-
-$shipList: true !default;
 
 // Every direct child is a list item unless it opts out: [title] renders as a
 // section heading, [raw] is the explicit "don't style me" escape hatch, and
 // hr stays a plain divider. [item]/[action] remain valid but optional.
 // sh-list-item-swipe manages its own item layout, so it is not an implicit item.
 $item: '> *:not([title]):not([raw]):not(hr):not(sh-list-item-swipe)';
+
 // Inherently interactive children get action affordances without needing the
 // [action] attribute. :where() keeps specificity flat.
 $interactive: '> :where(a, button, label, [action], [value]):not([title]):not([raw])';
 
-@if $shipList == true {
-  sh-list {
-    --list-s: var(--shape-2);
-    --list-active-bg: var(--base-1);
-    --list-color: var(--base-9);
-    --list-active-bs: none;
+@layer ship {
+  // Skin: the outlined list borders the active item in the accent.
+  sh-list.outlined {
+    --list-bg-a: transparent;
+    --list-bs-a: none;
     --list-item-b: 1px solid transparent;
-    --list-item-active-b: 1px solid --list-active-bg;
-    --list-p: #{p2r(20 16)};
-    --list-item-p: #{p2r(8 12)};
-    --list-item-gap: #{p2r(8)};
+    --list-item-b-a: 1px solid var(--list-accent);
+  }
+
+  sh-list {
+    --list-collapsed-w: #{p2r(68)};
+    --list-collapsed-item: #{p2r(44)};
+    --list-s: var(--shape-2);
+    --list-bg-a: var(--base-1);
+    --list-c: var(--base-9);
+    --list-bs-a: none;
+    --list-item-b: 1px solid transparent;
+    --list-item-b-a: 1px solid var(--list-bg-a);
+    --list-py: var(--pad-y-5);
+    --list-px: var(--pad-x-4);
+    --list-item-py: var(--pad-y-3);
+    --list-item-px: var(--pad-x-3);
+    --list-item-gap: var(--gap-x-2);
+    // Color of the active item's leading icon and, for .outlined, its border.
+    // Follows the color class (.primary, .accent, ...); the plain list keeps
+    // the icon in the text color.
+    --list-accent: var(--c-8, var(--base-12));
+    // Set only under a colour class: the selected item's leading icon takes it.
+    --list-ic: var(--c-8);
 
     width: 100%;
-    padding: var(--list-p);
-    gap: p2r(8);
+    padding: var(--list-py) var(--list-px);
+    gap: var(--gap-y-2);
     display: flex;
     flex-direction: column;
     transition: width 200ms linear;
 
-    &.base-1 {
-      --list-active-bg: var(--base-1);
-      --list-active-bs: var(--box-shadow-20);
+    // Under a colour class the selected item's leading icon takes the accent.
+    #{$item} {
+      &:has(input:checked),
+      &.active,
+      &.selected {
+        sh-icon:first-child {
+          --icon-c: var(--list-ic);
+        }
+      }
     }
 
-    &.outlined {
-      --list-active-bg: transparent;
-      --list-active-bs: none;
-      --list-item-b: 1px solid transparent;
-      --list-item-active-b: 1px solid var(--primary-8);
+    &.base-1 {
+      --list-bg-a: var(--base-1);
+      --list-bs-a: var(--box-shadow-20);
     }
 
     &.type-b {
-      --list-p: #{p2r(0)};
-      --list-item-p: #{p2r(10 12)};
-      --list-item-gap: #{p2r(12)};
+      --list-py: 0;
+      --list-px: 0;
+      --list-accent: var(--c-8, var(--primary-8));
+      --list-item-py: var(--pad-y-3);
+      --list-item-px: var(--pad-x-3);
+      --list-item-gap: var(--gap-x-3);
       --list-s: var(--shape-2);
 
       #{$item} {
@@ -59,7 +81,7 @@ $interactive: '> :where(a, button, label, [action], [value]):not([title]):not([r
           color: var(--base-12);
 
           sh-icon:first-child {
-            color: var(--primary-8);
+            color: var(--list-accent);
           }
 
           .description {
@@ -93,7 +115,7 @@ $interactive: '> :where(a, button, label, [action], [value]):not([title]):not([r
 
         .shortcut {
           display: flex;
-          gap: p2r(4);
+          gap: var(--gap-x-1);
 
           kbd {
             font-family: inherit;
@@ -104,9 +126,62 @@ $interactive: '> :where(a, button, label, [action], [value]):not([title]):not([r
             padding: p2r(2) p2r(6);
             font-size: p2r(11);
             line-height: 1;
-            box-shadow: 0 1px 0 rgba(0, 0, 0, 0.1);
+            box-shadow: 0 1px 0 rgb(from var(--dark-text) r g b / 10%);
           }
         }
+      }
+    }
+
+    // Bordered navigation rows: each item is a raised surface with a leading
+    // icon, a .label/.description text column and a trailing [suffix] (for
+    // example a caret). Used for "pick a page" lists and drill-down menus.
+    &.type-c {
+      --list-py: 0;
+      --list-px: 0;
+      --list-item-py: var(--pad-y-4);
+      --list-item-px: var(--pad-x-4);
+      --list-item-gap: var(--gap-x-3);
+      --list-s: var(--shape-3);
+      --list-c: var(--base-12);
+      --list-bg-a: var(--base-3);
+      --list-item-b-a: 1px solid var(--base-4);
+
+      #{$item} {
+        font: var(--paragraph-30);
+        background: var(--base-2);
+        border: 1px solid var(--base-4);
+        transition:
+          background-color 125ms ease-out,
+          transform 125ms linear,
+          box-shadow 125ms linear;
+
+        sh-icon:first-child {
+          font-size: p2r(18);
+          color: var(--base-9);
+        }
+
+        [suffix] {
+          color: var(--base-7);
+        }
+
+        .text-group {
+          display: flex;
+          flex-direction: column;
+          flex: 1 1 0;
+        }
+
+        .label {
+          font: var(--paragraph-30B);
+        }
+
+        .description {
+          font: var(--paragraph-40);
+          color: var(--base-8);
+        }
+      }
+
+      #{$interactive}:hover {
+        background: var(--base-3);
       }
     }
 
@@ -133,28 +208,39 @@ $interactive: '> :where(a, button, label, [action], [value]):not([title]):not([r
     // fade out. Text nodes can't be wrapped, so labels hide by turning the
     // item's text color transparent while the leading icon keeps its color.
     &.collapsed {
-      --list-item-p: #{p2r(8 0)};
+      --list-item-py: 0;
+      --list-item-px: 0;
 
-      width: var(--list-collapsed-w, #{p2r(68)});
+      width: var(--list-collapsed-w);
+      // Tiles center themselves with auto margins, so the rail's own side
+      // padding would only push them off-center.
+      padding-inline: 0;
 
       > [title] {
         color: transparent;
       }
 
+      // Every variant collapses to the same square tile, centered in the
+      // rail, whatever its expanded padding, borders or min-height were.
       #{$item} {
+        box-sizing: border-box;
+        width: var(--list-collapsed-item);
+        height: var(--list-collapsed-item);
+        min-height: 0;
+        margin-inline: auto;
         color: transparent;
         white-space: nowrap;
         text-wrap: nowrap;
         overflow: hidden;
 
-        // The leading icon claims the full (icon-only) item width and centers
-        // itself; the faded-out label is pushed past the clipped edge.
+        // sh-icon caps its own width at 1em, so it cannot stretch to fill the
+        // rail. Instead its start margin (50% of the item minus half the icon)
+        // parks it in the middle; the faded-out label and suffix overflow past
+        // the clipped edge.
         sh-icon:first-child {
-          color: var(--list-color);
-          display: inline-block;
-          width: 100%;
+          color: var(--list-c);
           flex-shrink: 0;
-          text-align: center;
+          margin-inline-start: calc(50% - 0.5em);
         }
 
         [suffix],
@@ -172,8 +258,10 @@ $interactive: '> :where(a, button, label, [action], [value]):not([title]):not([r
 
           &.active,
           &.selected {
+            color: transparent;
+
             sh-icon:first-child {
-              color: var(--primary-8);
+              color: var(--list-accent);
             }
           }
         }
@@ -194,7 +282,7 @@ $interactive: '> :where(a, button, label, [action], [value]):not([title]):not([r
       transform: scale(1);
 
       &:active {
-        --list-active-bs: var(--box-shadow-10);
+        --list-bs-a: var(--box-shadow-10);
         transform: scale(0.98);
       }
 
@@ -217,71 +305,11 @@ $interactive: '> :where(a, button, label, [action], [value]):not([title]):not([r
       &:has(input:checked),
       &.active,
       &.selected {
-        --list-color: var(--base-12);
+        --list-c: var(--base-12);
 
-        background-color: var(--list-active-bg);
-        box-shadow: var(--list-active-bs);
-        border: var(--list-item-active-b);
-      }
-    }
-
-    &.primary {
-      #{$item} {
-        &:has(input:checked),
-        &.active,
-        &.selected {
-          sh-icon:first-child {
-            color: var(--primary-8);
-          }
-        }
-      }
-    }
-
-    &.accent {
-      #{$item} {
-        &:has(input:checked),
-        &.active,
-        &.selected {
-          sh-icon:first-child {
-            color: var(--accent-8);
-          }
-        }
-      }
-    }
-
-    &.warn {
-      #{$item} {
-        &:has(input:checked),
-        &.active,
-        &.selected {
-          sh-icon:first-child {
-            color: var(--warn-8);
-          }
-        }
-      }
-    }
-
-    &.error {
-      #{$item} {
-        &:has(input:checked),
-        &.active,
-        &.selected {
-          sh-icon:first-child {
-            color: var(--error-8);
-          }
-        }
-      }
-    }
-
-    &.success {
-      #{$item} {
-        &:has(input:checked),
-        &.active,
-        &.selected {
-          sh-icon:first-child {
-            color: var(--success-8);
-          }
-        }
+        background-color: var(--list-bg-a);
+        box-shadow: var(--list-bs-a);
+        border: var(--list-item-b-a);
       }
     }
   }

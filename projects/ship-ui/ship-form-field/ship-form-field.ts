@@ -1,5 +1,5 @@
-import { afterNextRender, ChangeDetectionStrategy, Component, ElementRef, HostListener, inject, input, ViewEncapsulation } from '@angular/core';
-import { shipComponentClasses } from '@ship-ui/core';
+import { afterNextRender, booleanAttribute, ChangeDetectionStrategy, Component, DestroyRef, ElementRef, inject, input, ViewEncapsulation } from '@angular/core';
+import { shipComponentClasses, generateUniqueId } from '@ship-ui/core';
 import { ShipColor, ShipFormFieldVariant, ShipSize } from '@ship-ui/core';
 
 @Component({
@@ -40,10 +40,12 @@ import { ShipColor, ShipFormFieldVariant, ShipSize } from '@ship-ui/core';
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     '[class]': 'hostClasses()',
+    '(click)': 'onClick()',
   },
 })
 export class ShipFormField {
   #selfRef = inject(ElementRef);
+  #destroyRef = inject(DestroyRef);
 
   /** Color theme applied to the field. */
   color = input<ShipColor | null>(null);
@@ -52,7 +54,7 @@ export class ShipFormField {
   /** Size of the form field. */
   size = input<ShipSize | null>(null);
   /** Renders the field in a read-only state. */
-  readonly = input<boolean>(false);
+  readonly = input(false, { transform: booleanAttribute });
 
   hostClasses = shipComponentClasses('formField', {
     color: this.color,
@@ -61,7 +63,6 @@ export class ShipFormField {
     readonly: this.readonly,
   });
 
-  @HostListener('click')
   onClick() {
     if (this.#selfRef.nativeElement.querySelector('input')) {
       this.#selfRef.nativeElement.querySelector('input').focus();
@@ -82,7 +83,7 @@ export class ShipFormField {
 
       if (inputEl) {
         if (!inputEl.id) {
-          inputEl.id = `sh-input-${Math.random().toString(36).substring(2, 9)}`;
+          inputEl.id = `sh-input-${generateUniqueId()}`;
         }
 
         if (labelEl && !labelEl.getAttribute('for')) {
@@ -91,11 +92,11 @@ export class ShipFormField {
 
         const describedBy: string[] = [];
         if (errorEl) {
-          if (!errorEl.id) errorEl.id = `sh-error-${Math.random().toString(36).substring(2, 9)}`;
+          if (!errorEl.id) errorEl.id = `sh-error-${generateUniqueId()}`;
           describedBy.push(errorEl.id);
         }
         if (hintEl) {
-          if (!hintEl.id) hintEl.id = `sh-hint-${Math.random().toString(36).substring(2, 9)}`;
+          if (!hintEl.id) hintEl.id = `sh-hint-${generateUniqueId()}`;
           describedBy.push(hintEl.id);
         }
 
@@ -108,24 +109,23 @@ export class ShipFormField {
       const text = this.#selfRef.nativeElement.querySelector('textarea');
 
       if (!supportFieldSizing && text !== null) {
-        function resize() {
+        const resize = () => {
           text.style.height = 'auto';
           text.style.height = text.scrollHeight + 'px';
-        }
+        };
 
         /* 0-timeout to get the already changed text */
-        function delayedResize() {
-          setTimeout(resize, 0);
-        }
+        const delayedResize = () => setTimeout(resize, 0);
+        const delayedEvents = ['cut', 'paste', 'drop', 'keydown'];
 
         text.addEventListener('change', resize);
-        text.addEventListener('cut', delayedResize);
-        text.addEventListener('paste', delayedResize);
-        text.addEventListener('drop', delayedResize);
-        text.addEventListener('keydown', delayedResize);
+        delayedEvents.forEach((e) => text.addEventListener(e, delayedResize));
 
-        text.focus();
-        text.select();
+        this.#destroyRef.onDestroy(() => {
+          text.removeEventListener('change', resize);
+          delayedEvents.forEach((e) => text.removeEventListener(e, delayedResize));
+        });
+
         resize();
       }
     });

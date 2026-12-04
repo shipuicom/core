@@ -1,0 +1,10 @@
+{
+  "id": "popover-trigger",
+  "title": "Popover with a filter form",
+  "tags": ["slots", "directive", "imports"],
+  "prompt": "Build a \"Filters\" button that opens a popover containing a \"Only active\" toggle.",
+  "checks": {
+    "components": ["ShipPopover", "ShipToggle", "ShipButton"],
+    "imports": true
+  }
+}

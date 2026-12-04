@@ -1,10 +1,9 @@
 import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
-import { ShipVirtualScroll } from '@ship-ui/core/ship-virtual-scroll';
+import { ShipVirtualItem, ShipVirtualScroll } from '@ship-ui/core/ship-virtual-scroll';
 
 @Component({
   selector: 'app-basic-virtual-scroll',
-  standalone: true,
-  imports: [ShipVirtualScroll],
+  imports: [ShipVirtualScroll, ShipVirtualItem],
   templateUrl: './basic-virtual-scroll.html',
   styleUrl: './basic-virtual-scroll.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

@@ -1,0 +1,23 @@
+{
+  "id": "alert-actions",
+  "title": "Warning alert with title and action",
+  "tags": ["slots", "directive", "imports"],
+  "prompt": "Build a warning alert titled \"Your trial ends in 3 days\" with a short description and an \"Upgrade\" button.",
+  "checks": {
+    "components": ["ShipAlert", "ShipButton"],
+    "slots": [
+      {
+        "component": "ShipAlert",
+        "slot": "[title]"
+      }
+    ],
+    "inputs": [
+      {
+        "component": "ShipAlert",
+        "input": "color",
+        "value": "warn"
+      }
+    ],
+    "imports": true
+  }
+}

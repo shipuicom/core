@@ -1,0 +1,30 @@
+{
+  "id": "file-upload",
+  "title": "File upload for images",
+  "tags": ["model-input", "slots", "imports"],
+  "prompt": "Build an upload field labelled \"Photos\" that accepts several PNG or JPEG files and keeps them in a signal.",
+  "checks": {
+    "components": ["ShipFileUpload"],
+    "slots": [
+      {
+        "component": "ShipFileUpload",
+        "slot": "label"
+      }
+    ],
+    "inputs": [
+      {
+        "component": "ShipFileUpload",
+        "input": "files"
+      },
+      {
+        "component": "ShipFileUpload",
+        "input": "accept"
+      },
+      {
+        "component": "ShipFileUpload",
+        "input": "multiple"
+      }
+    ],
+    "imports": true
+  }
+}

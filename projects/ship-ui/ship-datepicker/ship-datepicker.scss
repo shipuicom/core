@@ -1,105 +1,34 @@
 @use 'helpers' as *;
 
-$shipDatepicker: true !default;
-
-@if $shipDatepicker == true {
-  sh-daterange-input,
-  sh-datepicker-input {
-    sh-form-field-popover {
-      .input-wrap {
-        .input {
-          display: grid;
-          grid-template-columns: 1fr auto auto;
-          align-items: center;
-
-          &.active-start input:first-of-type {
-            color: var(--primary-8);
-          }
-          &.active-end input:last-of-type {
-            color: var(--primary-8);
-          }
-        }
-
-        [suffix] {
-          margin-right: p2r(12);
-        }
-      }
-
-      .masked-value {
-        font: var(--paragraph-30B);
-        color: var(--base-8);
-        display: flex;
-        gap: p2r(4);
-
-        &.active-start .start-val {
-          color: var(--primary-8);
-        }
-
-        &.active-end .end-val {
-          color: var(--primary-8);
-        }
-
-        + input + input,
-        + input {
-          opacity: 0;
-          height: 0;
-          width: 0;
-          margin: 0;
-        }
-      }
-
-      [suffix] + [suffix].default-indicator {
-        display: none;
-      }
-    }
-
-    sh-datepicker {
-      z-index: 10000;
-      position: relative;
-      --dp-width: #{p2r(240)};
-    }
+@layer ship {
+  // Skin: the raised variant fills the selected day with the palette gradient.
+  sh-datepicker.raised {
+    --dp-sel-bg: var(--c-g2, var(--base-g2));
   }
 
-  sh-daterange-input {
-    sh-popover .popover-content {
-      --dp-width: #{p2r(300)};
-      min-width: var(--dp-width);
-    }
-
-    @for $i from 1 through 3 {
-      sh-form-field-popover.columns-#{$i} {
-        $gap: 1rem;
-
-        sh-popover .popover-content {
-          --dp-width: calc(#{p2r($i * 300)} + #{(($i - 1) * $gap)});
-        }
-      }
-    }
-  }
-
-  sh-datepicker-input.sharp sh-datepicker,
-  sh-daterange-input.sharp sh-datepicker,
   sh-datepicker.sharp {
     --dp-sel-s: var(--shape-1);
     --dp-ar: 1/0.8;
-    --dp-day-g: #{p2r(8 0)};
+    --dp-day-g: var(--gap-y-2) 0;
   }
 
   sh-datepicker {
-    --dp-sel-bg: var(--base-8);
+    --dp-py: var(--pad-y-3);
+    --dp-px: var(--pad-x-2);
+    --dp-sel-bg: var(--c-8, var(--base-8));
     --dp-sel-bw: 0;
     --dp-sel-bc: transparent;
     --dp-sel-s: 50%;
-    --dp-sel-c: #fff;
+    --dp-sel-c: var(--c-c8, var(--light-text));
     --dp-day-c: var(--base-8);
-    --dp-day-g: #{p2r(4 0)};
+    --dp-day-g: var(--gap-y-1) 0;
     --dp-day-f: var(--paragraph-20);
-    --dp-width: #{p2r(300)};
+    --dp-w: #{p2r(300)};
     --dp-ar: 1/1;
 
     width: 100%;
-    padding: p2r(8);
-    max-width: var(--dp-width);
+    padding: var(--dp-py) var(--dp-px);
+    max-width: var(--dp-w);
     display: flex;
     flex-direction: column;
 
@@ -114,7 +43,7 @@ $shipDatepicker: true !default;
       &.columns-#{$i} {
         $gap: 1rem;
 
-        --dp-width: calc(#{p2r($i * 300)} + #{(($i - 1) * $gap)});
+        --dp-w: calc(#{p2r($i * 300)} + #{(($i - 1) * $gap)});
       }
     }
 
@@ -234,7 +163,7 @@ $shipDatepicker: true !default;
           border-radius: var(--dp-sel-s);
 
           &:focus-visible {
-            outline: 2px solid var(--primary-10, #005fcc);
+            outline: 2px solid var(--primary-10);
             outline-offset: -2px;
           }
 
@@ -267,50 +196,6 @@ $shipDatepicker: true !default;
         > div {
           color: var(--base-12);
         }
-      }
-    }
-
-    &.primary {
-      --dp-sel-bg: var(--primary-8);
-    }
-
-    &.accent {
-      --dp-sel-bg: var(--accent-8);
-    }
-
-    &.warn {
-      --dp-sel-bg: var(--warn-8);
-    }
-
-    &.error {
-      --dp-sel-bg: var(--error-8);
-    }
-
-    &.success {
-      --dp-sel-bg: var(--success-8);
-    }
-
-    &.raised {
-      --dp-sel-bg: var(--base-g2);
-
-      &.primary {
-        --dp-sel-bg: var(--primary-g2);
-      }
-
-      &.accent {
-        --dp-sel-bg: var(--accent-g2);
-      }
-
-      &.warn {
-        --dp-sel-bg: var(--warn-g2);
-      }
-
-      &.error {
-        --dp-sel-bg: var(--error-g2);
-      }
-
-      &.success {
-        --dp-sel-bg: var(--success-g2);
       }
     }
   }

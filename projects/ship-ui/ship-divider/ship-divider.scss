@@ -1,14 +1,12 @@
 @use 'helpers' as *;
 
-$shipDivider: true !default;
-
-@if $shipDivider == true {
+@layer ship {
   sh-divider {
     --divider-c: var(--base-4);
     --divider-h: #{p2r(1)};
 
     display: flex;
-    gap: p2r(8);
+    gap: var(--gap-x-2);
     align-items: center;
     text-align: center;
 

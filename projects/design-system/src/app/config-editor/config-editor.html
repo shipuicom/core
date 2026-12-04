@@ -2,7 +2,7 @@
   <div class="header">
     <h2>ShipUI Config Editor</h2>
     <div class="header-actions">
-      <ship-theme-toggle />
+      <sh-theme-toggle />
       <button shButton size="small" (click)="toggleEditor()">
         <sh-icon>x-bold</sh-icon>
       </button>
@@ -71,6 +71,30 @@
             (ngModelChange)="updateGlobalBorderWidth($event)" />
         </sh-range-slider>
 
+        <sh-range-slider>
+          <label>Vertical Padding (px)</label>
+          <input
+            type="range"
+            min="2"
+            max="16"
+            step="2"
+            [ngModel]="globalPaddingY"
+            (ngModelChange)="updateGlobalPaddingY($event)" />
+        </sh-range-slider>
+
+        <sh-range-slider>
+          <label>Horizontal Padding (px)</label>
+          <input
+            type="range"
+            min="4"
+            max="24"
+            step="2"
+            [ngModel]="globalPaddingX"
+            (ngModelChange)="updateGlobalPaddingX($event)" />
+        </sh-range-slider>
+
+        <app-font-picker />
+
         <div class="theme-colors-section">
           <label class="section-label">Theme Colors</label>
           @for (color of ['primary', 'accent', 'warn', 'error', 'success', 'base']; track color) {
@@ -104,160 +128,140 @@
         </div>
       </details>
 
-      <details value="components" [class.disabled]="filteredEditorComponents().length === 0">
+      <details value="styles">
         <summary>
-          Components
-          @if (isComponentsAltered()) {
+          Included styles
+          @if (isStylesAltered()) {
             <button
               shButton
               class="reset-btn"
               size="xsmall"
               variant="outlined"
-              (click)="resetComponentsConfig(); $event.stopPropagation()">
+              (click)="resetStyles(); $event.stopPropagation()">
               <span class="changed-indicator"></span>
               <span class="text-default">Changed</span>
               <span class="text-hover">Reset All</span>
             </button>
           }
         </summary>
-        <sh-accordion [(value)]="openAccordion">
-          @for (comp of filteredEditorComponents(); track comp.name) {
-            <details (toggle)="onAccordionToggle($event, comp.route)" [attr.value]="comp.route">
-              <summary>
-                {{ comp.name }}
-                @if (isAltered(comp)) {
-                  <button
-                    shButton
-                    class="reset-btn"
-                    size="xsmall"
-                    variant="outlined"
-                    (click)="resetComponentConfig(comp); $event.stopPropagation()">
-                    <span class="changed-indicator"></span>
-                    <span class="text-default">Changed</span>
-                    <span class="text-hover">Reset</span>
-                  </button>
-                }
-              </summary>
-              <div class="content">
-                @for (ctrl of comp.controls; track ctrl.key) {
-                  <div class="control-group">
-                    @if (ctrl.type === 'select' && ctrl.options) {
-                      <sh-select
-                        variant="horizontal"
-                        size="small"
-                        [options]="ctrl.options"
-                        label="label"
-                        value="value"
-                        [isClearable]="false">
-                        <label>{{ ctrl.label }}</label>
-                        <input
-                          type="text"
-                          [ngModel]="getComponentConfigValue(comp.configKey, ctrl.key)"
-                          (ngModelChange)="
-                            comp.configKey === 'alert' && ctrl.key === 'variant'
-                              ? updateAlertVariant($event)
-                              : comp.configKey === 'sidenavType'
-                                ? updateGlobalSidenavType($event)
-                                : updateComponentConfig(comp.configKey, ctrl.key, $event)
-                          " />
-                      </sh-select>
-                    } @else if (ctrl.type === 'toggle') {
-                      <sh-toggle
-                        color="primary"
-                        variant="raised"
-                        [checked]="getComponentConfigValue(comp.configKey, ctrl.key)"
-                        (checkedChange)="updateComponentConfig(comp.configKey, ctrl.key, $event)">
-                        {{ ctrl.label }}
-                      </sh-toggle>
-                    }
-                  </div>
-                }
-              </div>
-            </details>
-          } @empty {
-            <p class="fallback">No components found</p>
-          }
-        </sh-accordion>
+        <p class="styles-hint">
+          What your exported <code>styles.scss</code> keeps. Everything left out is not compiled into your CSS. The docs
+          themselves always load every style.
+        </p>
+
+        <h5 class="styles-group">Colours</h5>
+        @for (color of styleColors; track color) {
+          <sh-toggle
+            color="primary"
+            variant="raised"
+            [checked]="hasStyleColor(color)"
+            (checkedChange)="setStyleColor(color, $event)">
+            {{ color }}
+          </sh-toggle>
+        }
+
+        <h5 class="styles-group">Variants</h5>
+        @for (variant of styleVariants; track variant) {
+          <sh-toggle
+            color="primary"
+            variant="raised"
+            [checked]="hasStyleVariant(variant)"
+            (checkedChange)="setStyleVariant(variant, $event)">
+            {{ variant }}
+          </sh-toggle>
+        }
+
+        <h5 class="styles-group">Global skins</h5>
+        @for (skin of styleSkins; track skin) {
+          <sh-toggle color="primary" variant="raised" [checked]="hasSkin(skin)" (checkedChange)="setSkin(skin, $event)">
+            {{ skinLabel(skin) }}
+          </sh-toggle>
+        }
       </details>
 
-      <details value="form-fields" [class.disabled]="filteredEditorFormFields().length === 0">
-        <summary>
-          Form fields
-          @if (isFormFieldsAltered()) {
-            <button
-              shButton
-              class="reset-btn"
-              size="xsmall"
-              variant="outlined"
-              (click)="resetFormFieldsConfig(); $event.stopPropagation()">
-              <span class="changed-indicator"></span>
-              <span class="text-default">Changed</span>
-              <span class="text-hover">Reset All</span>
-            </button>
-          }
-        </summary>
-        <sh-accordion [(value)]="openAccordion">
-          @for (comp of filteredEditorFormFields(); track comp.name) {
-            <details (toggle)="onAccordionToggle($event, comp.route)" [attr.value]="comp.route">
-              <summary>
-                {{ comp.name }}
-                @if (isAltered(comp)) {
-                  <button
-                    shButton
-                    class="reset-btn"
-                    size="xsmall"
-                    variant="outlined"
-                    (click)="resetComponentConfig(comp); $event.stopPropagation()">
-                    <span class="changed-indicator"></span>
-                    <span class="text-default">Changed</span>
-                    <span class="text-hover">Reset</span>
-                  </button>
-                }
-              </summary>
-              <div class="content">
-                @for (ctrl of comp.controls; track ctrl.key) {
-                  @if (ctrl.type === 'select' && ctrl.options) {
-                    <sh-select
-                      variant="horizontal"
-                      size="small"
-                      [options]="ctrl.options"
-                      label="label"
-                      value="value"
-                      [isClearable]="false">
-                      <label>{{ ctrl.label }}</label>
-                      <input
-                        type="text"
-                        [ngModel]="getComponentConfigValue(comp.configKey, ctrl.key)"
-                        (ngModelChange)="
-                          comp.configKey === 'alert' && ctrl.key === 'variant'
-                            ? updateAlertVariant($event)
-                            : comp.configKey === 'sidenavType'
-                              ? updateGlobalSidenavType($event)
-                              : updateComponentConfig(comp.configKey, ctrl.key, $event)
-                        " />
-                    </sh-select>
-                  } @else if (ctrl.type === 'toggle') {
-                    <sh-toggle
-                      color="primary"
-                      variant="raised"
-                      [checked]="getComponentConfigValue(comp.configKey, ctrl.key)"
-                      (checkedChange)="updateComponentConfig(comp.configKey, ctrl.key, $event)">
-                      {{ ctrl.label }}
-                    </sh-toggle>
+      @for (group of filteredGroups(); track group.value) {
+        <details [attr.value]="group.value" [class.disabled]="group.items.length === 0">
+          <summary>
+            {{ group.title }}
+            @if (isGroupAltered(group.items)) {
+              <button
+                shButton
+                class="reset-btn"
+                size="xsmall"
+                variant="outlined"
+                (click)="resetGroup(group.items); $event.stopPropagation()">
+                <span class="changed-indicator"></span>
+                <span class="text-default">Changed</span>
+                <span class="text-hover">Reset All</span>
+              </button>
+            }
+          </summary>
+          <sh-accordion [(value)]="openAccordion">
+            @for (comp of group.items; track comp.configKey) {
+              <details (toggle)="onAccordionToggle($event, comp.route)" [attr.value]="comp.configKey">
+                <summary>
+                  {{ comp.name }}
+                  @if (isAltered(comp)) {
+                    <button
+                      shButton
+                      class="reset-btn"
+                      size="xsmall"
+                      variant="outlined"
+                      (click)="resetComponentConfig(comp); $event.stopPropagation()">
+                      <span class="changed-indicator"></span>
+                      <span class="text-default">Changed</span>
+                      <span class="text-hover">Reset</span>
+                    </button>
                   }
-                }
-              </div>
-            </details>
-          } @empty {
-            <p class="fallback">No form fields found</p>
-          }
-        </sh-accordion>
-      </details>
+                </summary>
+                <div class="content">
+                  @for (ctrl of comp.controls; track ctrl.key) {
+                    <div class="control-group">
+                      @if (ctrl.type === 'select' && ctrl.options) {
+                        <sh-select
+                          variant="horizontal"
+                          size="small"
+                          [options]="ctrl.options"
+                          label="label"
+                          value="value"
+                          [isClearable]="false">
+                          <label>{{ ctrl.label }}</label>
+                          <input
+                            type="text"
+                            [ngModel]="getComponentConfigValue(comp.configKey, ctrl.key)"
+                            (ngModelChange)="
+                              comp.configKey === 'alert' && ctrl.key === 'variant'
+                                ? updateAlertVariant($event)
+                                : comp.configKey === 'sidenavType'
+                                  ? updateGlobalSidenavType($event)
+                                  : updateComponentConfig(comp.configKey, ctrl.key, $event)
+                            " />
+                        </sh-select>
+                      } @else if (ctrl.type === 'toggle') {
+                        <sh-toggle
+                          color="primary"
+                          variant="raised"
+                          [checked]="getComponentConfigValue(comp.configKey, ctrl.key)"
+                          (checkedChange)="updateComponentConfig(comp.configKey, ctrl.key, $event)">
+                          {{ ctrl.label }}
+                        </sh-toggle>
+                      }
+                    </div>
+                  }
+                </div>
+              </details>
+            } @empty {
+              <p class="fallback">{{ group.empty }}</p>
+            }
+          </sh-accordion>
+        </details>
+      }
     </sh-accordion>
   </div>
 
   <div class="footer">
     <button shButton size="small" variant="outlined" (click)="resetConfig()">Reset Config</button>
+    <button shButton size="small" variant="outlined" (click)="importConfig()">Import Config</button>
     <button shButton size="small" variant="raised" color="primary" (click)="exportConfig()">Export Config</button>
   </div>
 </aside>

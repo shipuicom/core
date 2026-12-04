@@ -1,0 +1,63 @@
+// Skins that have to be global. Every other component carries its own variant x colour styles, written once against
+// the --c-* tokens that a colour class sets (./_colors.scss), so they load with the component and work for every
+// palette. What stays here: the colour map itself, the sheet surface that seven components share, the tooltip (its
+// colour class sits on the anchor, a sibling of the wrapper) and the avatar's `ring-<colour>` second colour.
+//
+//   @use '@ship-ui/core/styles' with (
+//     $shipColors: (primary, error),                 // every skin: only these colour classes
+//     $shipVariants: (simple, flat),                 // every skin: only these sheet variants
+//     $shipSkins: (toggle: (colors: (primary))),     // per skin overrides
+//     $shipToggle: false                             // a skin switched off entirely
+//   );
+@use 'sass:map';
+@use 'sass:list';
+@use './colors';
+@use './sheet';
+@use './tooltip';
+@use './avatar';
+
+/** Colour classes every skin emits by default. */
+$colors: (primary, accent, warn, error, success) !default;
+/** Sheet variants every skin emits by default. */
+$variants: (simple, outlined, flat, raised) !default;
+/** (name: bool) - a skin whose entry is false is not emitted. Fed from the $ship<Name> flags. */
+$enabled: () !default;
+/** (name: (colors: (...), variants: (...))) - per skin lists that win over $colors / $variants. */
+$overrides: () !default;
+
+@function enabled($name) {
+  @return map.get($enabled, $name) != false;
+}
+
+@function colors-for($name) {
+  $o: map.get($overrides, $name);
+  @if $o != null and map.has-key($o, colors) {
+    @return map.get($o, colors);
+  }
+  @return $colors;
+}
+
+@function variants-for($name) {
+  $o: map.get($overrides, $name);
+  @if $o != null and map.has-key($o, variants) {
+    @return map.get($o, variants);
+  }
+  @return $variants;
+}
+
+@include colors.emit($colors);
+
+@if enabled(sheet) {
+  @include sheet.skin(colors-for(sheet), variants-for(sheet));
+}
+
+@if enabled(tooltip) {
+  @include tooltip.skin(colors-for(tooltip), variants-for(tooltip));
+}
+
+
+@if enabled(avatar) {
+  @include avatar.skin(colors-for(avatar), variants-for(avatar));
+}
+
+

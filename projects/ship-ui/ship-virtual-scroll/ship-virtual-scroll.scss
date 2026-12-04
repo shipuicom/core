@@ -1,12 +1,24 @@
 @use 'helpers' as *;
 
-$shipVirtualScroll: true !default;
-
-@if $shipVirtualScroll == true {
+@layer ship {
   sh-virtual-scroll {
-    overflow-y: auto;
+    --vs-h: #{p2r(600)};
+
+    display: flex;
+    flex-direction: column;
     position: relative;
-    display: block;
-    height: 600px;
+    height: var(--vs-h);
+
+    > .viewport {
+      flex: 1 1 auto;
+      min-height: 0;
+      position: relative;
+      overflow-y: auto;
+
+      &:focus-visible {
+        outline: 2px solid var(--primary-8);
+        outline-offset: -2px;
+      }
+    }
   }
 }

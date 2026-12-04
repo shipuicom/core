@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, ElementRef, inject, input, ViewEncapsulation } from '@angular/core';
+import { booleanAttribute, ChangeDetectionStrategy, Component, ElementRef, inject, input, ViewEncapsulation } from '@angular/core';
 import { ShipColor, shipComponentClasses, ShipSheetVariant } from '@ship-ui/core';
 import { ShipIcon } from '@ship-ui/core/ship-icon';
 import { ShipAlertService } from './ship-alert.service';
@@ -41,7 +41,9 @@ export type ShipAlertType = 'error' | 'success' | 'warn' | 'primary' | 'accent' 
       </div>
 
       @if (id()) {
-        <sh-icon class="close-icon" (click)="removeAlert()">plus</sh-icon>
+        <button type="button" class="close-icon" aria-label="Dismiss" (click)="removeAlert()">
+          <sh-icon>plus</sh-icon>
+        </button>
       }
 
       <div class="actions">
@@ -59,12 +61,12 @@ export type ShipAlertType = 'error' | 'success' | 'warn' | 'primary' | 'accent' 
   host: {
     class: 'sh-sheet',
     '[class]': 'hostClasses()',
-    '[attr.role]': 'color() === "warn" || color() === "error" ? "alert" : "status"',
+    '[attr.role]': 'live() ? (color() === "warn" || color() === "error" ? "alert" : "status") : null',
   },
 })
 export class ShipAlert {
   /** Semantic color scale (`primary`, `accent`, `warn`, `error`, `success`); drives the state icon and `alert`/`status` role. */
-  color = input<ShipColor | null>(null);
+  color = input<ShipColor | ShipAlertType | null>(null);
   /** Visual variant (`simple`, `outlined`, `flat`, `raised`). */
   variant = input<ShipSheetVariant | null>(null);
 
@@ -76,6 +78,11 @@ export class ShipAlert {
   _el = inject(ElementRef);
   /** Owning `ShipAlertService` used to dismiss this alert when rendered from the alert history. */
   alertService = input<ShipAlertService | null>(null);
+  /**
+   * Whether the alert is its own live region (`role="alert"` for `warn`/`error`, `role="status"` otherwise).
+   * `sh-alert-container` sets it to `false` because `ShipAlertService` already announces each toast.
+   */
+  live = input<boolean, unknown>(true, { transform: booleanAttribute });
   /** Unique alert id; when set, renders the close button and enables dismissal. */
   id = input<string | null>(null);
 

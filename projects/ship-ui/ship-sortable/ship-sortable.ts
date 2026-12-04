@@ -1,11 +1,11 @@
 import {
+  afterNextRender,
   Injectable,
   computed,
   Directive,
   DOCUMENT,
   effect,
   ElementRef,
-  HostListener,
   inject,
   input,
   model,
@@ -15,7 +15,9 @@ import {
   Renderer2,
   signal,
   WritableSignal,
+  booleanAttribute,
 } from '@angular/core';
+import { ShipA11yKeybindingsService } from '@ship-ui/core/ship-a11y-keybindings';
 import { firstValueFrom, isObservable, Observable } from 'rxjs';
 
 @Injectable({
@@ -133,14 +135,19 @@ export function createSortableManager<T>(
 
 @Directive({
   selector: '[shSortable]',
-  standalone: true,
   host: {
     class: 'sh-sortable',
     '[class.sh-sortable-tree]': "sortingMode() === 'tree'",
+    '(dragenter)': 'dragEnter($event)',
+    '(dragleave)': 'dragLeave($event)',
+    '(dragover)': 'dragOver($event)',
+    '(keydown)': 'onKeyDown($event)',
+    '(drop)': 'drop()',
   },
 })
 export class ShipSortable implements OnInit, OnDestroy {
   #sortableService = inject(ShipSortableService);
+  #keybindings = inject(ShipA11yKeybindingsService);
 
   #document = inject(DOCUMENT);
   #selfEl = inject(ElementRef<HTMLElement>);
@@ -155,16 +162,28 @@ export class ShipSortable implements OnInit, OnDestroy {
   sortingMode = input<'list' | 'grid' | 'tree'>('list');
   /** Two-way bound list of tree nodes, used when `sortingMode` is `'tree'`. */
   treeItems = model<any[]>([]);
+  /**
+   * The axis items move along: `'y'` for a vertical list, `'x'` for a horizontal row (column headers),
+   * `'both'` for a grid. A drag picks the nearest slot measured on that axis only, and the keyboard
+   * uses the matching arrow keys (up/down, left/right, or all four).
+   */
+  shSortableAxis = input<'x' | 'y' | 'both'>('both');
 
   /**
-   * Enables touch-based dragging. Off by default and meant to be bound to an
-   * explicit "edit mode" toggle, the way iOS lists work: a plain touch always
-   * scrolls, and reordering only becomes possible once the user asks for it.
-   * Touch devices never fire the native drag events the mouse path relies on,
-   * so this is the only route to reordering on a phone.
+   * Enables touch-based dragging (finger, and a pen that the platform reports as touch). On by default:
+   * a touch held still for 300ms picks the item up, while a touch that moves first scrolls as usual, so
+   * lists stay scrollable on a phone. Mouse drags start immediately and keyboard reordering is
+   * unaffected either way. Set it to `false` to make touch scroll-only again, or bind it to an
+   * "edit mode" toggle the way iOS lists work. Touch devices never fire the native drag events the
+   * mouse path relies on, so this is the only route to reordering on a phone.
    */
-  touchEnabled = input<boolean>(false);
-  /** How a touch drag is initiated: `'longpress'`, `'handle'`, or `'none'`. */
+  touchEnabled = input(true, { transform: booleanAttribute });
+  /**
+   * How a touch drag is initiated: `'longpress'` (default) picks the item up after a 300ms hold,
+   * `'handle'` starts dragging as soon as a `[sort-handle]` is touched (pair it with `touchEnabled`
+   * bound to an edit mode, since that touch can no longer scroll), and `'none'` turns touch dragging off.
+   * With `'longpress'`, an item that contains a `[sort-handle]` is only picked up from the handle.
+   */
   touchActivation = input<'longpress' | 'handle' | 'none'>('longpress');
 
   /** Emitted on any drop with the source/target containers and indices. */
@@ -194,9 +213,15 @@ export class ShipSortable implements OnInit, OnDestroy {
   touchGhostEl: HTMLElement | null = null;
   touchOffset = { x: 0, y: 0 };
 
+  /** How long, in ms, a touch has to be held still before `'longpress'` picks the item up. */
+  #longPressDelay = 300;
+  /** How far, in px, a touch may wander during the long press before it counts as a scroll. */
+  #longPressSlop = 8;
+
   #boundTouchMove = this.onTouchMove.bind(this);
   #boundTouchEnd = this.onTouchEnd.bind(this);
   #boundTouchCancel = this.onTouchCancel.bind(this);
+  #boundContextMenu = (e: Event) => e.preventDefault();
 
   /** How close to a scrollable edge, in px, a drag has to get before it scrolls. */
   #autoScrollThreshold = 56;
@@ -272,13 +297,25 @@ export class ShipSortable implements OnInit, OnDestroy {
     }
     this.abortController = new AbortController();
 
+    const keyshortcuts = this.keyboardShortcuts();
+    const touchActivation = this.touchEnabled() ? this.touchActivation() : 'none';
+
     for (const el of els) {
+      // A handle is the keyboard's grip too: focusable, and it announces the move keys.
+      const handle = el.querySelector<HTMLElement>('[sort-handle]');
+      if (handle) {
+        if (!handle.hasAttribute('tabindex')) this.#renderer.setAttribute(handle, 'tabindex', '0');
+        if (keyshortcuts) this.#renderer.setAttribute(handle, 'aria-keyshortcuts', keyshortcuts);
+      }
+
       el.addEventListener('dragstart', (e) => this.dragStart(e), { signal: this.abortController.signal });
       el.addEventListener('dragend', () => this.dragEnd(), { signal: this.abortController.signal });
-      if (this.touchEnabled()) {
+      if (touchActivation !== 'none') {
+        // A long press never cancels the touchstart, so the listener stays passive and the
+        // browser can start scrolling without waiting on it. A handle drag claims the touch at once.
         el.addEventListener('touchstart', (e) => this.onTouchStart(e, el), {
           signal: this.abortController.signal,
-          passive: false,
+          passive: touchActivation === 'longpress',
         });
       }
     }
@@ -368,7 +405,6 @@ export class ShipSortable implements OnInit, OnDestroy {
     }
   }
 
-  @HostListener('dragenter', ['$event'])
   dragEnter(e: DragEvent) {
     this.processDragEnter();
   }
@@ -440,7 +476,6 @@ export class ShipSortable implements OnInit, OnDestroy {
     }
   }
 
-  @HostListener('dragleave', ['$event'])
   dragLeave(e: DragEvent) {
     this.processDragLeave(e.clientX, e.clientY, e.relatedTarget as Node);
   }
@@ -469,7 +504,6 @@ export class ShipSortable implements OnInit, OnDestroy {
     }
   }
 
-  @HostListener('dragover', ['$event'])
   dragOver(e: DragEvent) {
     e.preventDefault();
     e.dataTransfer!.dropEffect = 'move';
@@ -541,12 +575,18 @@ export class ShipSortable implements OnInit, OnDestroy {
     let minDistance = Infinity;
 
     const positions = this.initialPositions();
+    const axis = this.shSortableAxis();
 
     for (let i = 0; i < positions.length; i++) {
       const pos = positions[i];
       const centerX = pos.x + pos.width / 2;
       const centerY = pos.y + pos.height / 2;
-      const dist = Math.hypot(mouseX - centerX, mouseY - centerY);
+      const dist =
+        axis === 'x'
+          ? Math.abs(mouseX - centerX)
+          : axis === 'y'
+            ? Math.abs(mouseY - centerY)
+            : Math.hypot(mouseX - centerX, mouseY - centerY);
 
       if (dist < minDistance) {
         minDistance = dist;
@@ -559,8 +599,91 @@ export class ShipSortable implements OnInit, OnDestroy {
     }
   }
 
+  /** The actions the current axis answers to, in the order they are announced. */
+  #keyboardActions(): string[] {
+    const axis = this.shSortableAxis();
+    const actions: string[] = [];
+
+    if (axis !== 'x') actions.push('sortable.move-up', 'sortable.move-down');
+    if (axis !== 'y') actions.push('sortable.move-left', 'sortable.move-right');
+    actions.push('sortable.move-first', 'sortable.move-last');
+
+    return actions;
+  }
+
+  /** `aria-keyshortcuts` text for the handles, from the keybindings service. */
+  keyboardShortcuts = computed(() => {
+    const parts = this.#keyboardActions()
+      .map((action) => this.#keybindings.getDisplayShortcut(action) || this.#keybindings.getShortcut(action))
+      .filter((s): s is string => !!s);
+
+    return parts.length ? parts.join(', ') : null;
+  });
+
+  /**
+   * Keyboard reordering: with a `[sort-handle]` (or the draggable itself) focused, the arrow keys of the
+   * axis move the item one slot, Home/End move it to the ends. The result goes through the same manager
+   * or `sortDrop`/`afterDrop` outputs as a mouse drop, and focus follows the item.
+   */
+  onKeyDown(e: KeyboardEvent) {
+    if (this.sortingMode() === 'tree' || this.#sortableService.activeSource) return;
+
+    const target = e.target as HTMLElement | null;
+    const item = target?.closest('[draggable]') as HTMLElement | null;
+    if (!item || !this.#selfEl.nativeElement.contains(item)) return;
+
+    const handle = target?.closest('[sort-handle]');
+    if (target !== item && !handle) return;
+
+    const items = this.dragables();
+    const index = items.indexOf(item);
+    if (index === -1) return;
+
+    const axis = this.shSortableAxis();
+    let to: number;
+
+    if (this.#keybindings.matches(e, 'sortable.move-first')) to = 0;
+    else if (this.#keybindings.matches(e, 'sortable.move-last')) to = items.length - 1;
+    else if (axis !== 'x' && this.#keybindings.matches(e, 'sortable.move-up')) to = index - 1;
+    else if (axis !== 'x' && this.#keybindings.matches(e, 'sortable.move-down')) to = index + 1;
+    else if (axis !== 'y' && this.#keybindings.matches(e, 'sortable.move-left')) to = index - 1;
+    else if (axis !== 'y' && this.#keybindings.matches(e, 'sortable.move-right')) to = index + 1;
+    else return;
+
+    e.preventDefault();
+    if (to < 0 || to >= items.length || to === index) return;
+
+    this.moveItem(index, to, !!handle);
+  }
+
+  /** Reorders in place, as an internal drop from `previousIndex` to `currentIndex` would. */
+  moveItem(previousIndex: number, currentIndex: number, focusHandle = false) {
+    this.isDropping = true;
+
+    const event: ShipDropEvent = { previousContainer: this, container: this, previousIndex, currentIndex };
+
+    if (this.shSortable()?.drop) {
+      this.shSortable()!.drop(event);
+    } else {
+      this.sortDrop.emit(event);
+      this.afterDrop.emit({ fromIndex: previousIndex, toIndex: currentIndex });
+    }
+
+    setTimeout(() => {
+      const moved = this.dragables()[currentIndex];
+      const focusTarget = (focusHandle ? moved?.querySelector<HTMLElement>('[sort-handle]') : null) ?? moved;
+      focusTarget?.focus();
+    }, 0);
+  }
+
   onTouchStart(e: TouchEvent, el: HTMLElement) {
-    if (!this.touchEnabled() || this.touchActivation() === 'none') {
+    if (!this.touchEnabled() || this.touchActivation() === 'none' || this.isTouchDragging) {
+      return;
+    }
+
+    // A second finger means a pinch or a two-finger scroll, never a pick-up.
+    if (e.touches.length > 1) {
+      this.cancelTouchDrag();
       return;
     }
 
@@ -580,16 +703,27 @@ export class ShipSortable implements OnInit, OnDestroy {
       e.preventDefault();
       this.startTouchDrag(touch, el);
     } else if (this.touchActivation() === 'longpress') {
+      this.cancelTouchDrag();
       this.touchStartCoordinates = { x: touch.clientX, y: touch.clientY };
-
-      this.#document.addEventListener('touchmove', this.#boundTouchMove, { passive: false });
-      this.#document.addEventListener('touchend', this.#boundTouchEnd, { passive: false });
-      this.#document.addEventListener('touchcancel', this.#boundTouchCancel, { passive: false });
+      this.#listenToTouchGesture();
 
       this.touchDragTimer = setTimeout(() => {
+        this.touchDragTimer = null;
         this.startTouchDrag(touch, el);
-      }, 300);
+      }, this.#longPressDelay);
     }
+  }
+
+  /**
+   * Follows the touch on the document until it ends. `touchmove` is not passive so a running drag can
+   * stop the page scrolling; before the long press fires it never cancels anything. The long press would
+   * also open the browser's context menu (or the iOS callout) under the finger, so that is held off too.
+   */
+  #listenToTouchGesture() {
+    this.#document.addEventListener('touchmove', this.#boundTouchMove, { passive: false });
+    this.#document.addEventListener('touchend', this.#boundTouchEnd, { passive: false });
+    this.#document.addEventListener('touchcancel', this.#boundTouchCancel, { passive: false });
+    this.#document.addEventListener('contextmenu', this.#boundContextMenu);
   }
 
   startTouchDrag(touch: Touch, el: HTMLElement) {
@@ -648,9 +782,7 @@ export class ShipSortable implements OnInit, OnDestroy {
 
     if (this.touchActivation() === 'handle') {
       this.touchStartCoordinates = { x: touch.clientX, y: touch.clientY };
-      this.#document.addEventListener('touchmove', this.#boundTouchMove, { passive: false });
-      this.#document.addEventListener('touchend', this.#boundTouchEnd, { passive: false });
-      this.#document.addEventListener('touchcancel', this.#boundTouchCancel, { passive: false });
+      this.#listenToTouchGesture();
     }
   }
 
@@ -660,10 +792,13 @@ export class ShipSortable implements OnInit, OnDestroy {
     const clientY = touch.clientY;
 
     if (!this.isTouchDragging) {
-      if (this.touchStartCoordinates) {
+      // Moving first means the user is scrolling (or pinching): give the touch back to the browser.
+      if (e.touches.length > 1) {
+        this.cancelTouchDrag();
+      } else if (this.touchStartCoordinates) {
         const dx = clientX - this.touchStartCoordinates.x;
         const dy = clientY - this.touchStartCoordinates.y;
-        if (Math.hypot(dx, dy) > 8) {
+        if (Math.hypot(dx, dy) > this.#longPressSlop) {
           this.cancelTouchDrag();
         }
       }
@@ -840,6 +975,9 @@ export class ShipSortable implements OnInit, OnDestroy {
     if (wasDragging) {
       this.isTouchDragging = false;
 
+      // The drop was the whole gesture: no compatibility click on the item under the finger.
+      if (e.cancelable) e.preventDefault();
+
       if (this.#sortableService.activeTarget) {
         this.#sortableService.activeTarget.drop();
       }
@@ -888,6 +1026,7 @@ export class ShipSortable implements OnInit, OnDestroy {
     this.#document.removeEventListener('touchmove', this.#boundTouchMove);
     this.#document.removeEventListener('touchend', this.#boundTouchEnd);
     this.#document.removeEventListener('touchcancel', this.#boundTouchCancel);
+    this.#document.removeEventListener('contextmenu', this.#boundContextMenu);
   }
 
   #clearTreeHoverClasses() {
@@ -918,7 +1057,6 @@ export class ShipSortable implements OnInit, OnDestroy {
     return targetVisualIndex;
   }
 
-  @HostListener('drop')
   drop() {
     if (!this.#sortableService.activeSource) return;
 
@@ -1050,15 +1188,22 @@ export class ShipSortable implements OnInit, OnDestroy {
     }
   }
 
+  #syncDragables() {
+    this.dragables.set(
+      Array.from(this.#selfEl.nativeElement.querySelectorAll('[draggable]:not(.sortable-spacer)')) as HTMLElement[]
+    );
+  }
+
+  // The observer only sees items rendered after it starts; a hydrated list reuses the server's DOM and never mutates,
+  // so read the items once after the first render too.
+  #readInitialDragables = afterNextRender(() => this.#syncDragables());
+
   #dragableObserver =
     typeof MutationObserver !== 'undefined'
       ? new MutationObserver((mutations) => {
           for (const mutation of mutations) {
             if (mutation.type === 'childList') {
-              const draggableElements = Array.from(
-                this.#selfEl.nativeElement.querySelectorAll('[draggable]:not(.sortable-spacer)')
-              ) as HTMLElement[];
-              this.dragables.set(draggableElements);
+              this.#syncDragables();
 
               if (this.isDropping) {
                 this.isDropping = false;
@@ -1080,6 +1225,8 @@ export class ShipSortable implements OnInit, OnDestroy {
     this.#sortableService.activeInstances.delete(this);
     (this.#dragableObserver as MutationObserver)?.disconnect();
     this.abortController?.abort();
+    this.cancelTouchDrag();
+    this.touchGhostEl?.remove();
   }
 }
 

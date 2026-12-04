@@ -1,14 +1,36 @@
 @use 'helpers' as *;
 
-$shipProgressBar: true !default;
+@layer ship {
+  // Skin: variant fills; the track colour follows the colour class.
+  sh-progress-bar {
+    &.outlined {
+      --pb-b: var(--border-10);
+      --pb-bg: var(--base-1);
 
-@if $shipProgressBar == true {
+      &:after {
+        background-color: inherit;
+      }
+    }
+
+    &.flat {
+      --pbt-bg: var(--c-8, var(--base-8));
+
+      &:after {
+        background-color: inherit;
+      }
+    }
+
+    &.raised {
+      --pbt-bg: var(--c-g3, var(--base-g3));
+    }
+  }
+
   sh-progress-bar {
     --pb-h: #{p2r(8)};
     --pb-b: var(--base-4);
     --pb-bg: var(--base-3);
     --pb-br: var(--shape-2);
-    --pbt-bg: var(--base-6);
+    --pbt-bg: var(--c-8, var(--base-6));
     --pbt-br: inherit;
 
     display: block;
@@ -48,87 +70,6 @@ $shipProgressBar: true !default;
         background-color: var(--base-2);
         animation: indeterminate-progress-bar-stripes-background 2s linear infinite;
         transform-origin: top left;
-      }
-    }
-
-    &.primary {
-      --pbt-bg: var(--primary-8);
-    }
-
-    &.accent {
-      --pbt-bg: var(--accent-8);
-    }
-
-    &.warn {
-      --pbt-bg: var(--warn-8);
-    }
-
-    &.error {
-      --pbt-bg: var(--error-8);
-    }
-
-    &.success {
-      --pbt-bg: var(--success-8);
-    }
-
-    &.outlined {
-      --pb-b: var(--border-10);
-      --pb-bg: var(--base-1);
-
-      &:after {
-        background-color: inherit;
-      }
-    }
-
-    &.flat {
-      --pbt-bg: var(--base-8);
-
-      &:after {
-        background-color: inherit;
-      }
-
-      &.primary {
-        --pbt-bg: var(--primary-8);
-      }
-
-      &.accent {
-        --pbt-bg: var(--accent-8);
-      }
-
-      &.warn {
-        --pbt-bg: var(--warn-8);
-      }
-
-      &.error {
-        --pbt-bg: var(--error-8);
-      }
-
-      &.success {
-        --pbt-bg: var(--success-8);
-      }
-    }
-
-    &.raised {
-      --pbt-bg: var(--base-g3);
-
-      &.primary {
-        --pbt-bg: var(--primary-g3);
-      }
-
-      &.accent {
-        --pbt-bg: var(--accent-g3);
-      }
-
-      &.warn {
-        --pbt-bg: var(--warn-g3);
-      }
-
-      &.error {
-        --pbt-bg: var(--error-g3);
-      }
-
-      &.success {
-        --pbt-bg: var(--success-g3);
       }
     }
   }

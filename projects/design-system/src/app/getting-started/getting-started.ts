@@ -20,7 +20,7 @@ import { Highlight } from '../previewer/highlight/highlight';
 export default class GettingStarted {
   #window = inject(WINDOW);
 
-  activeMcpTab = signal('cursor');
+  activeMcpTab = signal('all');
 
   ASSETS_CONFIG = `"assets": [ 
   "src/assets",
@@ -75,34 +75,45 @@ export class ExampleComponent {}`;
 
   CURSOR_CONFIG = `Name: ShipUI
 Type: command
-Command: npx @ship-ui/core ship-mcp`;
+Command: npx -y -p @ship-ui/core ship-mcp`;
 
-  VSCODE_CONFIG = `Using an extension like Cline, Kilo code or Roo Code:
-1. Open MCP Settings in the extension.
-2. Add a new command server:
-   Command: npx
-   Args: -y @ship-ui/core ship-mcp`;
+  AI_INIT = `npx -y -p @ship-ui/core ship-ai init`;
 
-  WINDSURF_CONFIG = `Add to your ~/.codeium/config.json:
-{
-  "mcpServers": {
+  VSCODE_CONFIG = `{
+  "servers": {
     "ship-ui": {
+      "type": "stdio",
       "command": "npx",
-      "args": ["-y", "@ship-ui/core", "ship-mcp"]
+      "args": ["-y", "-p", "@ship-ui/core", "ship-mcp"]
     }
   }
 }`;
 
-  WEBSTORM_CONFIG = `Settings | Tools | MCP Servers:
-1. Click + and select 'Command'
-2. Name: ShipUI
-3. Command: npx
-4. Arguments: -y @ship-ui/core ship-mcp`;
+  CLAUDE_CODE_CONFIG = `# One-off, for the current user:
+claude mcp add ship-ui -- npx -y -p @ship-ui/core ship-mcp
+
+# Or commit it with the project in .mcp.json:
+{
+  "mcpServers": {
+    "ship-ui": {
+      "command": "npx",
+      "args": ["-y", "-p", "@ship-ui/core", "ship-mcp"]
+    }
+  }
+}`;
+
+  CODEX_CONFIG = `# One-off, for the current user:
+codex mcp add ship-ui -- npx -y -p @ship-ui/core ship-mcp
+
+# Or add it to ~/.codex/config.toml:
+[mcp_servers.ship-ui]
+command = "npx"
+args = ["-y", "-p", "@ship-ui/core", "ship-mcp"]`;
 
   ANTIGRAVITY_CONFIG = `Add to your MCP settings:
 {
   "command": "npx",
-  "args": ["-y", "@ship-ui/core", "ship-mcp"]
+  "args": ["-y", "-p", "@ship-ui/core", "ship-mcp"]
 }`;
 
   openGithub() {

@@ -1,19 +1,17 @@
 @use 'helpers' as *;
 
-$shipTabs: true !default;
-
-@if $shipTabs == true {
+@layer ship {
   sh-tabs {
     --tabs-bc: var(--base-4);
     --tabs-bg: var(--base-1);
     --tabs-c: var(--base-12);
     --tabs-c-hover: var(--base-8);
-    --tabs-c-active: var(--base-12);
+    --tabs-c-active: var(--c-8, var(--base-12));
     --tabs-f: var(--paragraph-30);
-    --tabs-sel-bg: var(--base-12);
+    --tabs-sel-bg: var(--c-8, var(--base-12));
 
     display: flex;
-    gap: p2r(16);
+    gap: var(--gap-x-4);
     border-bottom: var(--border-10);
     position: relative;
     overflow-x: auto;
@@ -29,7 +27,7 @@ $shipTabs: true !default;
     [value] {
       display: flex;
       align-items: center;
-      gap: p2r(8);
+      gap: var(--gap-x-2);
       height: p2r(48);
       font: var(--tabs-f);
       background: var(--tabs-bg);
@@ -104,31 +102,6 @@ $shipTabs: true !default;
         position-anchor: var(--tabs-id);
         transition: all 0.175s ease-out;
       }
-    }
-
-    &.primary {
-      --tabs-sel-bg: var(--primary-8);
-      --tabs-c-active: var(--primary-8);
-    }
-
-    &.accent {
-      --tabs-sel-bg: var(--accent-8);
-      --tabs-c-active: var(--accent-8);
-    }
-
-    &.warn {
-      --tabs-sel-bg: var(--warn-8);
-      --tabs-c-active: var(--warn-8);
-    }
-
-    &.error {
-      --tabs-sel-bg: var(--error-8);
-      --tabs-c-active: var(--error-8);
-    }
-
-    &.success {
-      --tabs-sel-bg: var(--success-8);
-      --tabs-c-active: var(--success-8);
     }
   }
 }

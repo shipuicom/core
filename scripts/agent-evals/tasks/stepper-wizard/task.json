@@ -1,0 +1,16 @@
+{
+  "id": "stepper-wizard",
+  "title": "Three-step wizard",
+  "tags": ["model-input", "imports"],
+  "prompt": "Build a three-step signup wizard (Account, Profile, Confirm) with a stepper showing the current step.",
+  "checks": {
+    "components": ["ShipStepper"],
+    "inputs": [
+      {
+        "component": "ShipStepper",
+        "input": "value"
+      }
+    ],
+    "imports": true
+  }
+}

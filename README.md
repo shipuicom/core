@@ -20,6 +20,51 @@ npm i -S @ship-ui/core
 @use '@ship-ui/core/styles';
 ```
 
+#### Layer, colours and palettes
+
+Every ShipUI rule (the global stylesheet and each component's own styles) sits in one cascade layer, `ship`. Any CSS
+your app writes outside a layer wins over it whatever the specificity, so `sh-toggle { --toggle-bg: red }` or
+`.my-card { padding: 0 }` override ShipUI without `!important` or deeper selectors.
+
+A component carries its own variant x colour styles and loads them with the component, so the global stylesheet stays
+small (about 22 kB) and does not grow with components you never use. Colour classes (`.primary`, `.error`, ...) point
+the `--c-*` tokens at a palette, and every component reads those tokens, so a palette you add is a colour class on
+every component:
+
+```scss
+@use '@ship-ui/core/styles' with (
+  $shipPalettes: (brand: (200, 80%, 45%)),      // --brand-1..12, --brand-g2/g3/c8 and a .brand colour class
+  $shipColors: (primary, error, brand),         // colour classes to emit (default: every palette)
+  $shipVariants: (simple, flat),                // sheet variants to emit (default: simple outlined flat raised)
+  $shipPaletteSteps: (1, 2, 3, 4, 8, 9)         // emit only these palette steps
+);
+```
+
+`<sh-chip class="brand">` then works like `primary`. Your own CSS can read the current colour the same way:
+`.my-badge { background: var(--c-8, var(--base-8)); }` is the colour class's step 8, or the grey base without one.
+
+The font is one custom property, `--font-family` (`'Inter Tight', sans-serif`), read by every text token. Density is two custom properties: `--pad-y` and `--pad-x` (defaults 8px / 12px). Every component's padding is a tier of
+that pair (`--pad-y-1` … `--pad-y-8`, `--pad-x-1` … `--pad-x-8`) read through its own `--<component>-py` /
+`--<component>-px` tokens, so `:root { --pad-y: 6px; --pad-x: 10px; }` tightens the whole app and
+`sh-card { --card-px: var(--pad-x-6); }` one component.
+
+A palette is either the `(hue, saturation, lightness)` of its step 8 (optionally a fourth distribution exponent) or a
+full map of `step: (light, dark)` pairs; the built-in `primary accent warn error success` are hand-tuned maps you
+can override by name.
+
+#### Generating the `with` block
+
+The docs config editor exports the colours and variants you keep as `ship-config.json` (or a bare
+`ship-styles.json`). The `ship-styles` CLI turns it into the `@use` block, so the selection lives in one JSON file:
+
+```bash
+npx ship-styles                                            # ./ship-config.json → ./src/_ship-styles.scss
+npx ship-styles --in ship-styles.json --out src/styles/_ship.scss
+npx ship-styles --stdout                                   # print instead of writing
+```
+
+Then make `@use 'ship-styles';` the first line of `styles.scss`, in place of `@use '@ship-ui/core/styles'`.
+
 ### Inside your angular.json file
 
 you need to add the ship assets to your assets array this is to add the ship default font
@@ -70,42 +115,74 @@ You now wanna add when to build the font and when to watch so it works well toge
 }
 ```
 
+## Upgrading
+
+`ship-migrate` applies a release's renames (element tags, CSS custom properties, colour classes, removed inputs,
+Sass flags) to your templates and styles, and lists what it cannot decide with file and line:
+
+```bash
+npx ship-migrate --dry-run          # show what would change under ./src
+npx ship-migrate                    # rewrite ./src in place
+npx ship-migrate projects/app/src   # another folder
+npx ship-migrate --help
+```
+
+The changes to make by hand are in `node_modules/@ship-ui/core/MIGRATION.md`. One behaviour change worth knowing
+in 0.26: `sh-code` now updates `value` and its form control once typing pauses, on blur and on `flushValue()`,
+instead of on every keystroke (serializing a large document is the expensive part). Set `valueSync="immediate"` for
+the old behaviour, or `valueSync="blur"` to update only on blur.
+
 ## AI & Developer Experience
 
 ShipUI comes with built-in tools to enhance your development workflow through AI and IDE integrations.
 
+### Set up AI agents
+
+One command registers the ShipUI MCP server for Claude Code, Cursor and VS Code, and writes short ShipUI rules to `AGENTS.md`, `CLAUDE.md` and a Cursor rule. Existing files are merged; running it again only updates the ShipUI parts.
+
+```sh
+npx -y -p @ship-ui/core ship-ai init
+npx -y -p @ship-ui/core ship-ai init --only claude,cursor --dry-run
+```
+
 ### Model Context Protocol (MCP)
 
-ShipUI includes an MCP server that allows AI agents (like Cursor, Claude Desktop, or custom tools) to understand and correctly use ShipUI components.
+The MCP server gives AI agents every component with its import, inputs, outputs, slots, CSS variables and docs examples. Its tools: `search_components` (understands synonyms and typos), `list_components`, `get_component_details`, `get_component_examples`, `validate_template`, `search_css_variables`, `get_ship_config`, `get_migration_guide`, `get_setup_instructions`, `get_design_tokens`, `get_css_variable_abbreviations`, `search_icons` (real Phosphor names and `<sh-icon>` markup, found by name, alias or what the icon does) and `get_icon_guide`.
 
-#### Setup in Editors
+To add it by hand, the command is `npx -y -p @ship-ui/core ship-mcp`:
 
-To use ShipUI with your favorite AI-powered editor, add the following configuration:
-
-**Command:** `npx @ship-ui/core ship-mcp`
-
-- **Cursor**:
-  1. Go to **Settings** > **Models** > **MCP**.
-  2. Click **+ Add new MCP server**.
-  3. Name: `ShipUI`, Type: `command`, Command: `npx @ship-ui/core ship-mcp`.
-- **Antigravity**:
-  1. Open your workspace or global configuration.
-  2. Add `@ship-ui/core` to your `mcpServers` list or run with `npx @ship-ui/core ship-mcp`.
-- **Claude Desktop**:
-  Add to your `claude_desktop_config.json`:
+- **Claude Code**: `claude mcp add ship-ui -- npx -y -p @ship-ui/core ship-mcp`
+- **Cursor**: **Settings** > **Models** > **MCP** > **+ Add new MCP server**, type `command`, command `npx -y -p @ship-ui/core ship-mcp`.
+- **VS Code** (`.vscode/mcp.json`):
+  ```json
+  {
+    "servers": {
+      "ship-ui": { "type": "stdio", "command": "npx", "args": ["-y", "-p", "@ship-ui/core", "ship-mcp"] }
+    }
+  }
+  ```
+- **Claude Desktop, Antigravity and other clients** (`mcpServers`):
   ```json
   "mcpServers": {
     "ship-ui": {
       "command": "npx",
-      "args": ["-y", "@ship-ui/core", "ship-mcp"]
+      "args": ["-y", "-p", "@ship-ui/core", "ship-mcp"]
     }
   }
   ```
 
-To manually verify the server is working:
+`ship-mcp --http --port 3333` serves the same server over Streamable HTTP (`POST /mcp`, `GET /health`), so it can be hosted and added by URL, e.g. `claude mcp add --transport http ship-ui https://<your-host>/mcp`. `Dockerfile.mcp` builds a container for it. See [docs/hosted-mcp.md](docs/hosted-mcp.md).
+
+### llms.txt
+
+For AI tools without MCP, the docs site serves [docs.shipui.com/llms.txt](https://docs.shipui.com/llms.txt), an index of every guide and component page in the [llms.txt](https://llmstxt.org) format, and [docs.shipui.com/llms-full.txt](https://docs.shipui.com/llms-full.txt) with every component's import, selector, inputs, outputs, slots, CSS variables and an example in one file. Both are generated from the same data as the MCP server.
+
+### Checking templates
+
+`validate_template` (MCP) and `ship-lint` (CLI) check Angular templates for unknown `sh-*` elements and `sh*` directives, unknown or removed inputs, values outside an input's options, missing required inputs, two-way bindings on non-model inputs, and ShipUI classes missing from `imports`. They also warn about `<sh-icon>` names Phosphor doesn't have. `ship-lint` exits with 1 on errors, so it can run in CI:
 
 ```sh
-npx @ship-ui/core ship-mcp
+npx ship-lint src
 ```
 
 ### VS Code Snippets

@@ -1,8 +1,52 @@
 @use 'helpers' as *;
 
-$shipToggle: true !default;
+@layer ship {
+  // Skin: variant x colour. Every colour value falls back to the uncoloured variant's own value.
+  sh-toggle {
+    &.outlined {
+      --toggle-bg: var(--base-1);
+      --togglek-bg: var(--base-5);
+      --togglek-bs: none;
+      --toggle-b: 1px solid var(--base-5);
 
-@if $shipToggle == true {
+      &.active {
+        --togglek-bg: var(--c-8, var(--base-8));
+        --toggle-b: 1px solid var(--c-8, var(--base-8));
+      }
+    }
+
+    &.simple {
+      --togglek-bg: var(--light-text);
+
+      &:has(input[type='checkbox']:checked),
+      &.active {
+        --togglek-bg: var(--c-8, var(--base-8));
+      }
+    }
+
+    &.flat {
+      --togglek-bg: var(--light-text);
+
+      &:has(input[type='checkbox']:checked),
+      &.active {
+        --toggle-bg: var(--base-8);
+        --toggle-bg-c: var(--c-8);
+        --togglek-bg: var(--c-c8, var(--light-text));
+      }
+    }
+
+    &.raised {
+      --togglek-bg: var(--light-text);
+
+      &:has(input[type='checkbox']:checked),
+      &.active {
+        --toggle-bg: var(--base-g2);
+        --toggle-bg-c: var(--c-g2);
+        --togglek-bg: var(--c-c8, var(--light-text));
+      }
+    }
+  }
+
   sh-toggle {
     --toggle-bg: var(--base-4);
     --toggle-b: 0;
@@ -11,7 +55,7 @@ $shipToggle: true !default;
 
     display: flex;
     align-items: center;
-    gap: p2r(8);
+    gap: var(--gap-x-2);
     cursor: pointer;
     user-select: none;
     position: relative;
@@ -25,7 +69,7 @@ $shipToggle: true !default;
     label {
       display: flex;
       align-items: center;
-      gap: p2r(8);
+      gap: var(--gap-x-2);
       position: relative;
       z-index: 1;
     }
@@ -38,7 +82,7 @@ $shipToggle: true !default;
       cursor: pointer;
       position: relative;
       border-radius: 999px;
-      background: var(--toggle-bg);
+      background: var(--toggle-bg-c, var(--toggle-bg));
       border: var(--toggle-b);
       transition: background 150ms linear;
     }
@@ -84,172 +128,18 @@ $shipToggle: true !default;
 
     &:has(input[type='checkbox']:checked),
     &.active {
-      --togglek-bg: var(--base-8);
+      // Set only under a colour class; wins over the variant's --toggle-bg.
+      --toggle-bg-c: var(--c-3);
+      --togglek-bg: var(--c-8, var(--base-8));
 
       .knob {
         left: p2r(16);
       }
-
-      &.primary {
-        --toggle-bg: var(--primary-3);
-        --togglek-bg: var(--primary-8);
-      }
-
-      &.accent {
-        --toggle-bg: var(--accent-3);
-        --togglek-bg: var(--accent-8);
-      }
-
-      &.warn {
-        --toggle-bg: var(--warn-3);
-        --togglek-bg: var(--warn-8);
-      }
-
-      &.error {
-        --toggle-bg: var(--error-3);
-        --togglek-bg: var(--error-8);
-      }
-
-      &.success {
-        --toggle-bg: var(--success-3);
-        --togglek-bg: var(--success-8);
-      }
     }
 
-    &.outlined {
-      --toggle-bg: var(--base-1);
-      --togglek-bg: var(--base-5);
-      --togglek-bs: none;
-      --toggle-b: 1px solid var(--base-5);
-
-      .knob {
-        width: p2r(14);
-        height: p2r(14);
-      }
-
-      &.active {
-        --togglek-bg: var(--base-8);
-        --toggle-b: 1px solid var(--base-8);
-
-        &.primary {
-          --togglek-bg: var(--primary-8);
-          --toggle-b: 1px solid var(--primary-8);
-        }
-
-        &.accent {
-          --togglek-bg: var(--accent-8);
-          --toggle-b: 1px solid var(--accent-8);
-        }
-
-        &.warn {
-          --togglek-bg: var(--warn-8);
-          --toggle-b: 1px solid var(--warn-8);
-        }
-
-        &.error {
-          --togglek-bg: var(--error-8);
-          --toggle-b: 1px solid var(--error-8);
-        }
-
-        &.success {
-          --togglek-bg: var(--success-8);
-          --toggle-b: 1px solid var(--success-8);
-        }
-      }
-    }
-
-    &.simple {
-      --togglek-bg: #fff;
-
-      &:has(input[type='checkbox']:checked),
-      &.active {
-        --togglek-bg: var(--base-8);
-
-        &.primary {
-          --togglek-bg: var(--primary-8);
-          --toggle-bg: var(--primary-3);
-        }
-
-        &.accent {
-          --togglek-bg: var(--accent-8);
-          --toggle-bg: var(--accent-3);
-        }
-
-        &.warn {
-          --togglek-bg: var(--warn-8);
-          --toggle-bg: var(--warn-3);
-        }
-
-        &.error {
-          --togglek-bg: var(--error-8);
-          --toggle-bg: var(--error-3);
-        }
-
-        &.success {
-          --togglek-bg: var(--success-8);
-          --toggle-bg: var(--success-3);
-        }
-      }
-    }
-
-    &.flat {
-      --togglek-bg: #fff;
-
-      &:has(input[type='checkbox']:checked),
-      &.active {
-        --togglek-bg: #fff;
-        --toggle-bg: var(--base-8);
-
-        &.primary {
-          --toggle-bg: var(--primary-8);
-        }
-
-        &.accent {
-          --toggle-bg: var(--accent-8);
-        }
-
-        &.warn {
-          --toggle-bg: var(--warn-8);
-        }
-
-        &.error {
-          --toggle-bg: var(--error-8);
-        }
-
-        &.success {
-          --toggle-bg: var(--success-8);
-        }
-      }
-    }
-
-    &.raised {
-      --togglek-bg: #fff;
-
-      &:has(input[type='checkbox']:checked),
-      &.active {
-        --toggle-bg: var(--base-g2);
-        --togglek-bg: #fff;
-
-        &.primary {
-          --toggle-bg: var(--primary-g2);
-        }
-
-        &.accent {
-          --toggle-bg: var(--accent-g2);
-        }
-
-        &.warn {
-          --toggle-bg: var(--warn-g2);
-        }
-
-        &.error {
-          --toggle-bg: var(--error-g2);
-        }
-
-        &.success {
-          --toggle-bg: var(--success-g2);
-        }
-      }
+    &.outlined .knob {
+      width: p2r(14);
+      height: p2r(14);
     }
   }
 }

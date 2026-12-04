@@ -1,11 +1,31 @@
 @use 'helpers' as *;
-$shipAlert: true !default;
 
-@if $shipAlert == true {
+@layer ship {
+  // Skin: the surface comes from the sheet; this only tunes the body text against each variant's fill.
   sh-alert {
+    &.simple {
+      .content > * {
+        color: var(--sheet-c);
+        opacity: 0.7;
+      }
+    }
+
+    &.flat,
+    &.raised {
+      .content > * {
+        color: var(--sheet-c);
+        opacity: 0.8;
+      }
+    }
+  }
+
+  sh-alert {
+    --alert-state-ic: currentColor;
+    --alert-close-ic: currentColor;
     --alert-ad: 400ms;
     --alert-bs: var(--box-shadow-10);
-    --alert-p: #{p2r(8)};
+    --alert-py: var(--pad-y-3);
+    --alert-px: var(--pad-x-2);
 
     max-height: #{p2r(300)};
     padding-top: 0;
@@ -24,23 +44,6 @@ $shipAlert: true !default;
     transform: translateY(0);
     box-shadow: var(--alert-bs);
 
-    &.simple {
-      .content > * {
-        color: var(--sheet-c);
-        opacity: 0.7;
-      }
-    }
-
-    &.flat,
-    &.raised {
-      --sheet-c: #fff;
-
-      .content > * {
-        color: var(--sheet-c);
-        opacity: 0.8;
-      }
-    }
-
     .alert {
       display: grid;
       grid-template-columns: auto 1fr 1fr;
@@ -48,9 +51,9 @@ $shipAlert: true !default;
       grid-template-areas:
         'stateIcon title closeIcon'
         '. content .';
-      padding: var(--alert-p);
+      padding: var(--alert-py) var(--alert-px);
       align-items: flex-start;
-      gap: p2r(4 8);
+      gap: var(--gap-y-1) var(--gap-x-2);
 
       .close-icon {
         display: none;
@@ -87,7 +90,7 @@ $shipAlert: true !default;
       display: flex;
       align-items: center;
       justify-content: flex-end;
-      gap: p2r(4);
+      gap: var(--gap-x-1);
     }
 
     .icon {
@@ -111,8 +114,27 @@ $shipAlert: true !default;
     .close-icon {
       grid-area: closeIcon;
       color: var(--alert-close-ic);
-      transform: rotate(45deg);
-      transform-origin: center;
+      appearance: none;
+      background: none;
+      border: 0;
+      padding: 0;
+      margin: 0;
+      font: inherit;
+      line-height: 0;
+      cursor: pointer;
+      border-radius: var(--shape-1);
+
+      sh-icon {
+        display: block;
+        font-size: inherit;
+        transform: rotate(45deg);
+        transform-origin: center;
+      }
+
+      &:focus-visible {
+        outline: p2r(2) solid var(--primary-8);
+        outline-offset: p2r(2);
+      }
     }
 
     .title {
@@ -170,8 +192,13 @@ $shipAlert: true !default;
       }
     }
 
+    @media (prefers-reduced-motion: reduce) {
+      transition: none;
+    }
+
     &:has([content]) .alert {
-      --alert-p: #{p2r(12)};
+      --alert-py: var(--pad-y-4);
+      --alert-px: var(--pad-x-3);
     }
   }
 }

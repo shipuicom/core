@@ -1,13 +1,11 @@
 @use 'helpers' as *;
 
-$shipFileUpload: true !default;
-
-@if $shipFileUpload == true {
+@layer ship {
   sh-file-upload {
-    --fu-bg-active: rgba(0, 0, 0, 0.1);
+    --fu-bg-active: rgb(from var(--dark-text) r g b / 10%);
     display: flex;
     flex-direction: column;
-    gap: p2r(12);
+    gap: var(--gap-y-3);
     position: relative;
     width: 100%;
 

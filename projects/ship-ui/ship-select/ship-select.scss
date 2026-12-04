@@ -1,10 +1,8 @@
 @use 'helpers' as *;
 
-$shipSelect: true !default;
-
-@if $shipSelect == true {
+@layer ship {
   sh-select {
-    --miw: #{p2r(210)};
+    --select-miw: #{p2r(210)};
     --select-option-mih: min-content;
     --select-options-mh: #{p2r(180)};
 
@@ -12,7 +10,7 @@ $shipSelect: true !default;
 
     sh-form-field {
       display: flex;
-      --ff-mw: var(--miw);
+      --ff-mw: var(--select-miw);
     }
 
     sh-popover {
@@ -28,7 +26,7 @@ $shipSelect: true !default;
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      gap: p2r(4);
+      gap: var(--gap-y-1) var(--gap-x-1);
       color: var(--base-8);
 
       input {
@@ -45,7 +43,8 @@ $shipSelect: true !default;
       display: flex;
       flex-wrap: wrap;
 
-      --ff-space: #{p2r(7 10)};
+      --ff-py: var(--pad-y-3);
+      --ff-px: var(--pad-x-2);
 
       textarea,
       input {
@@ -73,8 +72,41 @@ $shipSelect: true !default;
       }
     }
 
+    // `ellipsis` host class: keep the selected text (typically `asText`
+    // multi-select) on a single line and truncate with an ellipsis instead
+    // of wrapping.
+    &.ellipsis {
+      min-width: 0;
+
+      sh-popover,
+      sh-form-field,
+      sh-form-field .input-wrap {
+        min-width: 0;
+        max-width: 100%;
+      }
+
+      sh-form-field .input-wrap .input {
+        min-width: 0;
+        display: block;
+      }
+
+      .selected-value {
+        display: block;
+        min-width: 0;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      sh-form-field .input-wrap .input.show-search-text .selected-value {
+        display: flex;
+        flex-wrap: nowrap;
+      }
+    }
+
     sh-form-field.small .input-wrap .input {
-      --ff-space: #{p2r(5 8)};
+      --ff-py: var(--pad-y-2);
+      --ff-px: var(--pad-x-2);
 
       sh-chip {
         --chip-h: #{p2r(20)};
@@ -84,6 +116,9 @@ $shipSelect: true !default;
   }
 
   .ship-options {
+    --select-py: var(--pad-y-2);
+    --select-px: var(--pad-x-4);
+
     padding: p2r(8 0);
     display: flex;
     flex-direction: column;
@@ -92,7 +127,7 @@ $shipSelect: true !default;
     overflow-x: hidden;
 
     p[title] {
-      padding: p2r(4 16);
+      padding: var(--select-py) var(--select-px);
     }
 
     sh-divider {
@@ -106,7 +141,7 @@ $shipSelect: true !default;
       min-height: var(--select-option-mih);
       margin: p2r(0 8);
       padding: p2r(8);
-      gap: p2r(8);
+      gap: var(--gap-x-2);
       width: calc(100% - #{p2r(16)});
       border-radius: var(--shape-2);
       appearance: none;

@@ -1,10 +1,8 @@
 @use 'helpers' as *;
 
-$shipVideoPlaylist: true !default;
-
-@if $shipVideoPlaylist == true {
+@layer ship {
   sh-video-playlist {
-    --vpl-accent: var(--primary-8);
+    --vpl-accent: var(--c-8, var(--primary-8));
     --vpl-bg: var(--base-1);
     --vpl-item-hover: var(--base-3);
     --vpl-br: var(--shape-2);
@@ -20,18 +18,6 @@ $shipVideoPlaylist: true !default;
       --vpl-br: 0;
     }
 
-    &.accent {
-      --vpl-accent: var(--accent-8);
-    }
-    &.warn {
-      --vpl-accent: var(--warn-8);
-    }
-    &.error {
-      --vpl-accent: var(--error-8);
-    }
-    &.success {
-      --vpl-accent: var(--success-8);
-    }
 
     .sh-video-playlist-header {
       &:empty {
@@ -45,7 +31,7 @@ $shipVideoPlaylist: true !default;
     .sh-video-playlist-item {
       display: grid;
       grid-template-columns: p2r(112) 1fr auto;
-      gap: p2r(12);
+      gap: var(--gap-y-3) var(--gap-x-3);
       align-items: center;
       padding: p2r(8) p2r(14) p2r(8) p2r(8);
       border: 0;
@@ -94,8 +80,8 @@ $shipVideoPlaylist: true !default;
         bottom: p2r(4);
         padding: p2r(1) p2r(5);
         border-radius: p2r(3);
-        background: rgba(0, 0, 0, 0.8);
-        color: #fff;
+        background: rgb(from var(--dark-text) r g b / 80%);
+        color: var(--light-text);
         font-size: p2r(11);
         font-variant-numeric: tabular-nums;
       }
@@ -106,8 +92,8 @@ $shipVideoPlaylist: true !default;
         display: flex;
         align-items: center;
         justify-content: center;
-        background: rgba(0, 0, 0, 0.55);
-        color: #fff;
+        background: rgb(from var(--dark-text) r g b / 55%);
+        color: var(--light-text);
       }
     }
 

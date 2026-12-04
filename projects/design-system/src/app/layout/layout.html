@@ -62,6 +62,16 @@
         Getting Started
       </button>
 
+      <button action routerLink="/tooling" routerLinkActive="active">
+        <sh-icon class="primary">wrench</sh-icon>
+        Developer Tools
+      </button>
+
+      <button action routerLink="/upgrading" routerLinkActive="active">
+        <sh-icon class="primary">arrow-circle-up</sh-icon>
+        Upgrading
+      </button>
+
       <h3 title>Theme</h3>
 
       <button action (click)="toggleEditor()">
@@ -69,9 +79,34 @@
         Theme Editor (WIP)
       </button>
 
+      <button action routerLink="/theming" routerLinkActive="active">
+        <sh-icon class="primary">paint-brush</sh-icon>
+        Theming & Styles
+      </button>
+
+      <button action routerLink="/palettes" routerLinkActive="active">
+        <sh-icon class="primary">swatches</sh-icon>
+        Palettes
+      </button>
+
+      <button action routerLink="/spacing" routerLinkActive="active">
+        <sh-icon class="primary">ruler</sh-icon>
+        Spacing & Density
+      </button>
+
       <button action routerLink="/typography" routerLinkActive="active">
         <sh-icon class="primary">text-t</sh-icon>
         Typography
+      </button>
+
+      <button action routerLink="/layouts" routerLinkActive="active">
+        <sh-icon class="primary">layout</sh-icon>
+        Layouts
+      </button>
+
+      <button action routerLink="/blocks" routerLinkActive="active">
+        <sh-icon class="primary">squares-four</sh-icon>
+        Blocks
       </button>
 
       <button action routerLink="/theme-toggle" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">
@@ -89,9 +124,17 @@
         Alerts
       </button>
 
+      <button action routerLink="/avatars" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">
+        Avatars
+      </button>
+
       <button action routerLink="/blueprints" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">
         Blueprints
         <sh-icon size="small">traffic-cone</sh-icon>
+      </button>
+
+      <button action routerLink="/breadcrumbs" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">
+        Breadcrumbs
       </button>
 
       <button action routerLink="/button-groups" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">
@@ -104,6 +147,10 @@
 
       <button action routerLink="/cards" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">
         Cards
+      </button>
+
+      <button action routerLink="/chats" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">
+        Chat
       </button>
 
       <button action routerLink="/chips" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">
@@ -194,12 +241,18 @@
         Window Manager
       </button>
 
-      <!-- Videos (sh-video) is unreleased: route stays live at /videos, hidden from nav -->
+      <button action routerLink="/videos" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">
+        Videos
+      </button>
 
       <h3 title>Form fields</h3>
 
       <button action routerLink="/checkboxes" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">
         Checkboxes
+      </button>
+
+      <button action routerLink="/code-inputs" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">
+        Code Inputs
       </button>
 
       <button action routerLink="/datepickers" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">
@@ -249,6 +302,13 @@
       -->
 
 
+      <h3 title>Charts</h3>
+
+      <button action routerLink="/chart-sparkline" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">
+        Sparkline
+        <sh-icon size="small">traffic-cone</sh-icon>
+      </button>
+
       <h3 title>Directives</h3>
 
       <button action routerLink="/input-mask" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">
@@ -261,6 +321,14 @@
         routerLinkActive="active"
         [routerLinkActiveOptions]="{ exact: true }">
         A11y Keybindings
+      </button>
+
+      <button
+        action
+        routerLink="/view-transitions"
+        routerLinkActive="active"
+        [routerLinkActiveOptions]="{ exact: true }">
+        View Transitions
       </button>
 
       <button

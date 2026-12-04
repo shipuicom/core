@@ -1,8 +1,8 @@
 @use 'helpers' as *;
-$shipAlert: true !default;
 
-@if $shipAlert == true {
-  sh-alert-container {
+@layer ship {
+  sh-alert-container,
+  ship-alert-container {
     width: 100%;
     position: relative;
 

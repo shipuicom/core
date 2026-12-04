@@ -1,0 +1,28 @@
+# Hosted ShipUI MCP server: `ship-mcp --http` over Streamable HTTP (POST /mcp, GET /health).
+#
+#   docker build -f Dockerfile.mcp -t ship-ui-mcp .
+#   docker run --rm -p 3333:3333 ship-ui-mcp
+#
+# Env: PORT (3333), MCP_RATE_LIMIT (requests/min/IP, 120), MCP_MAX_BODY_BYTES (1000000),
+# MCP_TRUST_PROXY (set 1 behind a reverse proxy so rate limiting sees the client IP), MCP_CORS_ORIGIN (*).
+
+# Build: scan the library + docs into assets/mcp/*.json and bundle the server (SDK included) into one file.
+FROM oven/bun:alpine AS build
+WORKDIR /app
+COPY package.json bun.lock ./
+RUN bun install --frozen-lockfile --ignore-scripts
+COPY . .
+RUN bun run mcp:prep
+
+# Runtime: plain node, just the bundle and the data it reads, laid out like the npm package.
+FROM node:24-alpine
+WORKDIR /srv/ship-ui
+COPY --from=build /app/projects/ship-ui/package.json /app/projects/ship-ui/MIGRATION.md ./
+COPY --from=build /app/projects/ship-ui/assets/mcp ./assets/mcp
+COPY --from=build /app/projects/ship-ui/bin/mcp/index.js ./bin/mcp/index.js
+
+ENV NODE_ENV=production HOST=0.0.0.0 PORT=3333
+EXPOSE 3333
+USER node
+HEALTHCHECK --interval=30s --timeout=3s CMD wget -qO- http://127.0.0.1:${PORT}/health || exit 1
+CMD ["node", "bin/mcp/index.js", "--http"]

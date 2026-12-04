@@ -1,0 +1,26 @@
+{
+  "id": "multi-select-search",
+  "title": "Searchable multi-select",
+  "tags": ["inputs", "slots", "imports"],
+  "prompt": "Build a \"Tags\" select where the user can pick several tags and search the options inline.",
+  "checks": {
+    "components": ["ShipSelect"],
+    "slots": [
+      {
+        "component": "ShipSelect",
+        "slot": "input"
+      }
+    ],
+    "inputs": [
+      {
+        "component": "ShipSelect",
+        "input": "selectMultiple"
+      },
+      {
+        "component": "ShipSelect",
+        "input": "inlineSearch"
+      }
+    ],
+    "imports": true
+  }
+}

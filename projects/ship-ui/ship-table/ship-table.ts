@@ -7,7 +7,6 @@ import {
   Directive,
   effect,
   ElementRef,
-  HostListener,
   inject,
   Injector,
   input,
@@ -19,8 +18,9 @@ import {
   untracked,
   viewChild,
   ViewEncapsulation,
+  booleanAttribute,
 } from '@angular/core';
-import { observeChildren, ShipColor, shipComponentClasses, ShipTableVariant } from '@ship-ui/core';
+import { observeChildren, shipComponentClasses, ShipTableVariant } from '@ship-ui/core';
 import { ShipA11yKeybindingsService } from '@ship-ui/core/ship-a11y-keybindings';
 import { ShipChip } from '@ship-ui/core/ship-chip';
 import { ShipIcon } from '@ship-ui/core/ship-icon';
@@ -44,11 +44,60 @@ export interface ShipTableColumn<T = any> {
   rowHeader?: boolean;
 }
 
+export type ShipSortDirection = 'asc' | 'desc';
+
+/** The active sort as `{ key, direction }`; both `null` when the table is unsorted. */
+export interface ShipSortChange {
+  key: string | null;
+  direction: ShipSortDirection | null;
+}
+
+/** Splits a `sortByColumn` value (`id` or `-id`) into its key and direction. */
+export function parseSortByColumn(value: string | null | undefined): ShipSortChange {
+  if (!value) return { key: null, direction: null };
+
+  return value.startsWith('-') ? { key: value.slice(1), direction: 'desc' } : { key: value, direction: 'asc' };
+}
+
+/**
+ * Tracks a pointer drag that started on `handle`. The pointer is captured so move/up events keep
+ * arriving at the handle wherever the pointer goes; where capture is unavailable the listeners fall
+ * back to the document. All listeners exist only for the duration of the drag.
+ */
+function trackPointerDrag(
+  handle: HTMLElement,
+  event: PointerEvent,
+  onMove: (event: PointerEvent) => void,
+  onEnd: () => void
+): AbortController {
+  const controller = new AbortController();
+  const opts = { signal: controller.signal };
+  let target: HTMLElement | Document = handle;
+
+  try {
+    handle.setPointerCapture(event.pointerId);
+  } catch {
+    target = handle.ownerDocument;
+  }
+
+  const end = () => {
+    controller.abort();
+    onEnd();
+  };
+
+  target.addEventListener('pointermove', onMove as EventListener, opts);
+  target.addEventListener('pointerup', end, opts);
+  target.addEventListener('pointercancel', end, opts);
+  if (target === handle) handle.addEventListener('lostpointercapture', end, opts);
+
+  return controller;
+}
+
 @Directive({
   selector: '[shResize]',
-  standalone: true,
   host: {
     '[class.resizing]': 'resizingClass()',
+    '(keydown)': 'onKeyDown($event)',
   },
 })
 export class ShipResize {
@@ -60,7 +109,7 @@ export class ShipResize {
   #sort = signal<ShipSort | null>(null);
 
   /** Whether the column header can be resized by dragging or keyboard shortcuts. */
-  resizable = input<boolean>(true);
+  resizable = input(true, { transform: booleanAttribute });
   /** Minimum width in pixels the column can be resized to. */
   minWidth = input<number>(50);
   /** Maximum width in pixels the column can be resized to, or `null` for no cap. */
@@ -71,7 +120,8 @@ export class ShipResize {
   #startX!: number;
   #startWidth!: number;
   #resizing = false;
-  #animationFrameRequest: number | null = null; 
+  #animationFrameRequest: number | null = null;
+  #drag: AbortController | null = null;
 
   constructor() {
     effect(() => {
@@ -117,7 +167,7 @@ export class ShipResize {
       const resizer = this.#renderer.createElement('div');
       this.#renderer.addClass(resizer, 'sh-resizer');
       this.#renderer.appendChild(hostEl, resizer);
-      this.#renderer.listen(resizer, 'mousedown', this.#onMouseDown.bind(this));
+      this.#renderer.listen(resizer, 'pointerdown', (event: PointerEvent) => this.#onPointerDown(event, resizer));
 
       if (!hostEl.hasAttribute('role')) {
         this.#renderer.setAttribute(hostEl, 'role', 'columnheader');
@@ -129,7 +179,6 @@ export class ShipResize {
     }
   }
 
-  @HostListener('keydown', ['$event'])
   onKeyDown(event: KeyboardEvent) {
     if (!this.resizable()) return;
 
@@ -188,15 +237,8 @@ export class ShipResize {
     }
   }
 
-  @HostListener('document:mousemove', ['$event'])
-  onMouseMove(event: MouseEvent) {
-    if (!this.#resizing) return;
-
-    this.#scheduleResize(event);
-  }
-
-  @HostListener('document:mouseup', ['$event'])
-  onMouseUp(event: MouseEvent) {
+  #endResize() {
+    this.#drag = null;
     if (this.#resizing) {
       this.#resizing = false;
       this.resizingClass.set(false);
@@ -213,22 +255,18 @@ export class ShipResize {
     }
   }
 
-  @HostListener('document:click', ['$event']) onClick(event: MouseEvent) {
-    if (this.#resizing) {
-      event.stopPropagation();
-    }
-  }
-
-  #onMouseDown(event: MouseEvent) {
+  #onPointerDown(event: PointerEvent, handle: HTMLElement) {
     event.stopPropagation();
 
-    if (!this.resizable()) return;
+    if (!this.resizable() || event.button !== 0) return;
 
     this.#table.resizing.set(true);
     this.#resizing = true;
     this.resizingClass.set(true);
     this.#startX = event.pageX;
     this.#startWidth = this.#el.nativeElement.offsetWidth;
+    this.#drag?.abort();
+    this.#drag = trackPointerDrag(handle, event, (e) => this.#scheduleResize(e), () => this.#endResize());
   }
 
   #scheduleResize(event: MouseEvent) {
@@ -254,6 +292,8 @@ export class ShipResize {
   }
 
   ngOnDestroy() {
+    this.#drag?.abort();
+    this.#drag = null;
     if (this.#animationFrameRequest !== null) {
       cancelAnimationFrame(this.#animationFrameRequest);
     }
@@ -263,9 +303,9 @@ export class ShipResize {
 
 @Directive({
   selector: '[shRowResize]',
-  standalone: true,
   host: {
     '[class.resizing]': 'resizingClass()',
+    '(keydown)': 'onKeyDown($event)',
   },
 })
 export class ShipRowResize {
@@ -275,7 +315,7 @@ export class ShipRowResize {
   #keybindings = inject(ShipA11yKeybindingsService);
 
   /** Whether the row can be resized by dragging or keyboard shortcuts. */
-  resizable = input<boolean>(true);
+  resizable = input(true, { transform: booleanAttribute });
   /** Minimum height in pixels the row can be resized to. */
   minHeight = input<number>(24);
   /** Maximum height in pixels the row can be resized to, or `null` for no cap. */
@@ -287,6 +327,7 @@ export class ShipRowResize {
   #startHeight!: number;
   #resizing = false;
   #animationFrameRequest: number | null = null;
+  #drag: AbortController | null = null;
 
   constructor() {
     effect(() => {
@@ -327,7 +368,7 @@ export class ShipRowResize {
       const resizer = this.#renderer.createElement('div');
       this.#renderer.addClass(resizer, 'sh-row-resizer');
       this.#renderer.appendChild(hostEl, resizer);
-      this.#renderer.listen(resizer, 'mousedown', this.#onMouseDown.bind(this));
+      this.#renderer.listen(resizer, 'pointerdown', (event: PointerEvent) => this.#onPointerDown(event, resizer));
       // Keep drag-end clicks on the handle from reaching row-level click handlers
       this.#renderer.listen(resizer, 'click', (event: MouseEvent) => event.stopPropagation());
 
@@ -341,7 +382,6 @@ export class ShipRowResize {
     }
   }
 
-  @HostListener('keydown', ['$event'])
   onKeyDown(event: KeyboardEvent) {
     if (!this.resizable()) return;
 
@@ -374,15 +414,8 @@ export class ShipRowResize {
     }
   }
 
-  @HostListener('document:mousemove', ['$event'])
-  onMouseMove(event: MouseEvent) {
-    if (!this.#resizing) return;
-
-    this.#scheduleResize(event);
-  }
-
-  @HostListener('document:mouseup', ['$event'])
-  onMouseUp(event: MouseEvent) {
+  #endResize() {
+    this.#drag = null;
     if (this.#resizing) {
       this.#resizing = false;
       this.resizingClass.set(false);
@@ -399,22 +432,18 @@ export class ShipRowResize {
     }
   }
 
-  @HostListener('document:click', ['$event']) onClick(event: MouseEvent) {
-    if (this.#resizing) {
-      event.stopPropagation();
-    }
-  }
-
-  #onMouseDown(event: MouseEvent) {
+  #onPointerDown(event: PointerEvent, handle: HTMLElement) {
     event.stopPropagation();
 
-    if (!this.resizable()) return;
+    if (!this.resizable() || event.button !== 0) return;
 
     this.#table.resizing.set(true);
     this.#resizing = true;
     this.resizingClass.set(true);
     this.#startY = event.pageY;
     this.#startHeight = this.#el.nativeElement.offsetHeight;
+    this.#drag?.abort();
+    this.#drag = trackPointerDrag(handle, event, (e) => this.#scheduleResize(e), () => this.#endResize());
   }
 
   #scheduleResize(event: MouseEvent) {
@@ -444,6 +473,8 @@ export class ShipRowResize {
   }
 
   ngOnDestroy() {
+    this.#drag?.abort();
+    this.#drag = null;
     if (this.#animationFrameRequest !== null) {
       cancelAnimationFrame(this.#animationFrameRequest);
     }
@@ -452,7 +483,6 @@ export class ShipRowResize {
 
 @Directive({
   selector: '[shSort]',
-  standalone: true,
   host: {
     role: 'columnheader',
     '[class.sortable]': '!!shSort()',
@@ -462,6 +492,7 @@ export class ShipRowResize {
     '[class.sort-asc]': 'sortAsc()',
     '[class.sort-desc]': 'sortDesc()',
     '[attr.aria-keyshortcuts]': 'ariaKeyshortcuts()',
+    '(keydown)': 'onKeyDown($event)',
   },
 })
 export class ShipSort {
@@ -512,7 +543,6 @@ export class ShipSort {
     return parts.length > 0 ? parts.join(', ') : null;
   });
 
-  @HostListener('keydown', ['$event'])
   onKeyDown(event: KeyboardEvent) {
     if (!this.shSort()) return;
 
@@ -700,6 +730,9 @@ type ScrollState = -1 | 0 | 1;
     '[class.scrolled-x-end]': 'scrollXState() === 1',
     '[class.scrolled-y]': 'scrollYState() >= 0',
     '[class.scrolled-y-end]': 'scrollYState() === 1',
+    '(window:resize)': 'onResize($event)',
+    '(focusin)': 'onFocusIn($event)',
+    '(keydown)': 'onGridKeyDown($event)',
   },
 })
 export class ShipTable {
@@ -708,20 +741,25 @@ export class ShipTable {
   #keybindings = inject(ShipA11yKeybindingsService);
 
   /** Enables grid semantics and full keyboard cell navigation (`role="grid"`) instead of a plain table. */
-  grid = input<boolean>(false);
+  grid = input(false, { transform: booleanAttribute });
   role = computed(() => (this.grid() ? 'grid' : 'table'));
 
   /** Shows an indeterminate progress bar and marks the table as `aria-busy`. */
-  loading = input<boolean>(false);
+  loading = input(false, { transform: booleanAttribute });
   /** The row data rendered by the table. */
   data = input<any>([]);
   /** Emits the reordered data whenever the active sort changes. */
   dataChange = output<any>();
   /** Two-way bound active sort, as a column id or `-id` for descending; `null` when unsorted. */
   sortByColumn = model<string | null>(null);
+  /**
+   * Emits `{ key, direction }` whenever a `shSort` header is toggled (click or keyboard). Meant for tables
+   * whose rows are projected without `[data]`: the consumer orders its rows, the table keeps the indicator.
+   */
+  sortChange = output<ShipSortChange>();
+  /** The active sort as `{ key, direction }`, derived from `sortByColumn`. */
+  sortState = computed(() => parseSortByColumn(this.sortByColumn()));
 
-  /** Color theme applied to the table. */
-  color = input<ShipColor | null>(null);
   /** Visual variant of the table. */
   variant = input<ShipTableVariant | null>(null);
 
@@ -731,7 +769,6 @@ export class ShipTable {
   ariaLabelledby = input<string | null>(null, { alias: 'aria-labelledby' });
 
   hostClasses = shipComponentClasses('table', {
-    color: this.color,
     variant: this.variant,
   });
 
@@ -933,7 +970,6 @@ export class ShipTable {
     this.#checkScroll();
   }
 
-  @HostListener('window:resize', ['$event'])
   onResize(event: Event) {
     this.#checkScroll();
   }
@@ -942,7 +978,6 @@ export class ShipTable {
     queueMicrotask(() => this.#checkScroll());
   }
 
-  @HostListener('focusin', ['$event'])
   onFocusIn(event: FocusEvent) {
     if (!this.grid()) return;
 
@@ -972,7 +1007,6 @@ export class ShipTable {
     }
   }
 
-  @HostListener('keydown', ['$event'])
   onGridKeyDown(event: KeyboardEvent) {
     if (!this.grid()) return;
 
@@ -1193,6 +1227,7 @@ export class ShipTable {
     const sortDir = currentSort === column ? `-${column}` : currentSort === `-${column}` ? null : column;
 
     this.sortByColumn.set(sortDir);
+    this.sortChange.emit(parseSortByColumn(sortDir));
   }
 
   #checkScroll(): void {
@@ -1236,7 +1271,8 @@ export class ShipTable {
 
 @Component({
   selector: 'sh-table-content',
-  standalone: true,
+  encapsulation: ViewEncapsulation.None,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [NgTemplateOutlet, ShipSort, ShipResize, ShipRowResize, ShipIcon, ShipChip],
   host: {
     style: 'display: contents',
@@ -1324,9 +1360,9 @@ export class ShipTable {
           }
           @case ('boolean') {
             @if (getValue(row, col)) {
-              <sh-icon class="text-success">check</sh-icon>
+              <sh-icon class="text-success">check-bold</sh-icon>
             } @else {
-              <sh-icon class="text-muted">x</sh-icon>
+              <sh-icon class="text-muted">x-bold</sh-icon>
             }
           }
           @case ('badge') {
@@ -1348,7 +1384,7 @@ export class ShipTableContent {
   /** The row data rendered into table rows. */
   data = input<any[]>([]);
   /** When `true`, generated rows get the `shRowResize` drag/keyboard resize handle. Evaluated when rows are created. */
-  rowResize = input<boolean>(false);
+  rowResize = input(false, { transform: booleanAttribute });
 
   sortByColumn = this.#table.sortByColumn;
   grid = this.#table.grid;

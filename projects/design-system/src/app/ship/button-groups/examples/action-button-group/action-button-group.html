@@ -1,0 +1,16 @@
+<sh-button-group [class.small]="small()" aria-label="Clipboard">
+  <button (click)="lastAction.set('Cut')">
+    <sh-icon>scissors</sh-icon>
+    Cut
+  </button>
+  <button (click)="lastAction.set('Copy')">
+    <sh-icon>copy</sh-icon>
+    Copy
+  </button>
+  <button (click)="lastAction.set('Paste')">
+    <sh-icon>clipboard</sh-icon>
+    Paste
+  </button>
+</sh-button-group>
+
+<p>Last action: {{ lastAction() }}</p>

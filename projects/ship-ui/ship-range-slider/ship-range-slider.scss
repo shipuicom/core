@@ -1,23 +1,54 @@
 @use 'helpers' as *;
 
-$shipRangeSlider: true !default;
+@layer ship {
+  // Skin: variant x colour. Every colour value falls back to the uncoloured variant's own value.
+  sh-range-slider {
+    &.simple {
+      --rst: var(--c-2, var(--base-3));
+      --rs-thumb-c: var(--c-8, var(--base-8));
+      --rs-thumb-value-c: var(--c-2, var(--base-8));
+    }
 
-@if $shipRangeSlider == true {
+    &.outlined {
+      --rst: var(--base-1);
+      --rst-bg: var(--c-4, var(--base-4));
+      --rst-bc: var(--c-8, var(--base-4));
+      --rs-thumb-c: var(--c-8, var(--base-6));
+      --rs-thumb-bc: var(--base-1);
+      --rs-thumb-value-bg: var(--c-4, var(--base-4));
+      --rs-thumb-value-c: var(--c-8, var(--base-8));
+      --rs-thumb-arrow: var(--c-4, var(--base-4));
+    }
+
+    &.flat {
+      --rs-thumb-c: var(--light-text);
+      --rs-thumb-bc: var(--base-4);
+    }
+
+    &.raised {
+      --rst-bg: var(--c-g2, var(--base-g2));
+      --rs-thumb-c: var(--light-text);
+      --rs-thumb-bc: var(--base-4);
+      --rs-thumb-arrow: var(--c-8, var(--rs-thumb-value-bg));
+      --rs-thumb-value-bg: var(--c-g3, var(--base-4));
+    }
+  }
+
   sh-range-slider {
     --rs-h: #{p2r(40)};
     --rs-f: var(--paragraph-30);
-    --rs-unit-g: #{p2r(12)};
+    --rs-unit-g: var(--gap-x-3);
     --rs-unit-c: var(--base-8);
     --rst: var(--base-3);
     --rst-bc: var(--base-1);
-    --rst-bg: var(--base-4);
+    --rst-bg: var(--c-8, var(--base-4));
     --rst-h: #{p2r(8)};
     --rst-s: calc(var(--shape-2) / 2);
     --rs-thumb-c: var(--base-8);
     --rs-thumb-bc: var(--base-1);
-    --rs-thumb-value-bg: var(--base-4);
+    --rs-thumb-value-bg: var(--c-8, var(--base-4));
     --rs-thumb-arrow: var(--rs-thumb-value-bg);
-    --rs-thumb-value-c: var(--base-8);
+    --rs-thumb-value-c: var(--c-c8, var(--base-8));
     --rs-thumb-si: #{p2r(16)};
     --rs-thumb-w: var(--rs-thumb-si);
     --rs-thumb-s: calc(var(--rs-thumb-w) / 2);
@@ -36,17 +67,16 @@ $shipRangeSlider: true !default;
     .label {
       display: flex;
       align-items: center;
-      gap: p2r(8);
+      gap: var(--gap-x-2);
       padding-bottom: p2r(4);
 
       > label {
         display: flex;
         align-items: center;
-        gap: p2r(4);
+        gap: var(--gap-x-1);
       }
 
       sh-icon {
-        color: var(--grey-500);
         font-size: p2r(16);
       }
 
@@ -176,41 +206,6 @@ $shipRangeSlider: true !default;
       }
     }
 
-    &.primary {
-      --rst-bg: var(--primary-8);
-      --rs-thumb-arrow: var(--primary-8);
-      --rs-thumb-value-bg: var(--primary-8);
-      --rs-thumb-value-c: #fff;
-    }
-
-    &.accent {
-      --rst-bg: var(--accent-8);
-      --rs-thumb-arrow: var(--accent-8);
-      --rs-thumb-value-bg: var(--accent-8);
-      --rs-thumb-value-c: #fff;
-    }
-
-    &.warn {
-      --rst-bg: var(--warn-8);
-      --rs-thumb-arrow: var(--warn-8);
-      --rs-thumb-value-bg: var(--warn-8);
-      --rs-thumb-value-c: #fff;
-    }
-
-    &.error {
-      --rst-bg: var(--error-8);
-      --rs-thumb-arrow: var(--error-8);
-      --rs-thumb-value-bg: var(--error-8);
-      --rs-thumb-value-c: #fff;
-    }
-
-    &.success {
-      --rst-bg: var(--success-8);
-      --rs-thumb-arrow: var(--success-8);
-      --rs-thumb-value-bg: var(--success-8);
-      --rs-thumb-value-c: #fff;
-    }
-
     &.simple {
       --rst-h: #{p2r(16)};
       --rst-s: var(--shape-2);
@@ -222,199 +217,6 @@ $shipRangeSlider: true !default;
         border-radius: 0;
         border: none;
         box-shadow: none;
-      }
-
-      &.primary {
-        --rst-bg: var(--primary-8);
-        --rst: var(--primary-2);
-        --rs-thumb-c: var(--primary-8);
-        --rs-thumb-bc: var(--base-1);
-        --rs-thumb-value-bg: var(--primary-8);
-        --rs-thumb-value-c: var(--primary-2);
-      }
-
-      &.accent {
-        --rst-bg: var(--accent-8);
-        --rst: var(--accent-2);
-        --rs-thumb-c: var(--accent-8);
-        --rs-thumb-bc: var(--base-1);
-        --rs-thumb-value-bg: var(--accent-8);
-        --rs-thumb-value-c: var(--accent-2);
-      }
-
-      &.warn {
-        --rst-bg: var(--warn-8);
-        --rst: var(--warn-2);
-        --rs-thumb-c: var(--warn-8);
-        --rs-thumb-bc: var(--base-1);
-        --rs-thumb-value-bg: var(--warn-8);
-        --rs-thumb-value-c: var(--warn-2);
-      }
-
-      &.error {
-        --rst-bg: var(--error-8);
-        --rst: var(--error-2);
-        --rs-thumb-c: var(--error-8);
-        --rs-thumb-bc: var(--base-1);
-        --rs-thumb-value-bg: var(--error-8);
-        --rs-thumb-value-c: var(--error-2);
-      }
-
-      &.success {
-        --rst-bg: var(--success-8);
-        --rst: var(--success-2);
-        --rs-thumb-c: var(--success-8);
-        --rs-thumb-bc: var(--base-1);
-        --rs-thumb-value-bg: var(--success-8);
-        --rs-thumb-value-c: var(--success-2);
-      }
-    }
-
-    &.outlined {
-      --rst: var(--base-1);
-      --rst-bc: var(--base-4);
-      --rs-thumb-c: var(--base-6);
-      --rs-thumb-bc: var(--base-1);
-      --rs-thumb-arrow: var(--base-4);
-
-      &.primary,
-      &.accent,
-      &.warn,
-      &.error,
-      &.success {
-        --rst: var(--base-2);
-      }
-
-      &.primary {
-        --rst-bg: var(--primary-4);
-        --rst-bc: var(--primary-8);
-        --rs-thumb-c: var(--primary-8);
-        --rs-thumb-bc: var(--base-1);
-        --rs-thumb-value-bg: var(--primary-4);
-        --rs-thumb-value-c: var(--primary-8);
-        --rs-thumb-arrow: var(--primary-4);
-      }
-
-      &.accent {
-        --rs-thumb-c: var(--accent-4);
-        --rs-thumb-bc: var(--base-1);
-        --rs-thumb-value-bg: var(--accent-4);
-        --rs-thumb-value-c: var(--accent-8);
-        --rs-thumb-arrow: var(--accent-4);
-      }
-
-      &.warn {
-        --rs-thumb-c: var(--warn-4);
-        --rs-thumb-bc: var(--base-1);
-        --rs-thumb-value-bg: var(--warn-4);
-        --rs-thumb-value-c: var(--warn-8);
-        --rs-thumb-arrow: var(--warn-4);
-      }
-
-      &.error {
-        --rs-thumb-c: var(--error-4);
-        --rs-thumb-bc: var(--base-1);
-        --rs-thumb-value-bg: var(--error-4);
-        --rs-thumb-value-c: var(--error-8);
-        --rs-thumb-arrow: var(--error-4);
-      }
-
-      &.success {
-        --rs-thumb-c: var(--success-4);
-        --rs-thumb-bc: var(--base-1);
-        --rs-thumb-value-bg: var(--success-4);
-        --rs-thumb-value-c: var(--success-8);
-        --rs-thumb-arrow: var(--success-4);
-      }
-    }
-
-    &.flat {
-      --rs-thumb-c: #fff;
-      --rs-thumb-bc: var(--base-4);
-
-      &.primary,
-      &.accent,
-      &.warn,
-      &.error,
-      &.success {
-        --rst: var(--base-3);
-        --rs-thumb-c: #fff;
-        --rs-thumb-bc: var(--base-4);
-        --rs-thumb-value-bg: var(--base-8);
-        --rs-thumb-value-c: #fff;
-      }
-
-      &.primary {
-        --rst-bg: var(--primary-8);
-        --rs-thumb-value-bg: var(--primary-8);
-      }
-
-      &.accent {
-        --rst-bg: var(--accent-8);
-        --rs-thumb-value-bg: var(--accent-8);
-      }
-
-      &.warn {
-        --rst-bg: var(--warn-8);
-        --rs-thumb-value-bg: var(--warn-8);
-      }
-
-      &.error {
-        --rst-bg: var(--error-8);
-        --rs-thumb-value-bg: var(--error-8);
-      }
-
-      &.success {
-        --rst-bg: var(--success-8);
-        --rs-thumb-value-bg: var(--success-8);
-      }
-    }
-
-    &.raised {
-      --rst-bg: var(--base-g2);
-      --rs-thumb-c: #fff;
-      --rs-thumb-bc: var(--base-4);
-
-      &.primary,
-      &.accent,
-      &.warn,
-      &.error,
-      &.success {
-        --rst: var(--base-3);
-        --rs-thumb-c: #fff;
-        --rs-thumb-bc: var(--base-4);
-        --rs-thumb-value-bg: var(--base-g6);
-        --rs-thumb-value-c: #fff;
-      }
-
-      &.primary {
-        --rst-bg: var(--primary-g2);
-        --rs-thumb-arrow: var(--primary-8);
-        --rs-thumb-value-bg: var(--primary-g3);
-      }
-
-      &.accent {
-        --rst-bg: var(--accent-g2);
-        --rs-thumb-arrow: var(--accent-8);
-        --rs-thumb-value-bg: var(--accent-8);
-      }
-
-      &.warn {
-        --rst-bg: var(--warn-g2);
-        --rs-thumb-arrow: var(--warn-8);
-        --rs-thumb-value-bg: var(--warn-8);
-      }
-
-      &.error {
-        --rst-bg: var(--error-g2);
-        --rs-thumb-arrow: var(--error-8);
-        --rs-thumb-value-bg: var(--error-8);
-      }
-
-      &.success {
-        --rst-bg: var(--success-g2);
-        --rs-thumb-arrow: var(--success-8);
-        --rs-thumb-value-bg: var(--success-8);
       }
     }
   }

@@ -1,0 +1,107 @@
+name: CI
+
+# Runs on every pull request, and from npm-publish before a release, so nothing reaches npm without passing it.
+on:
+  pull_request:
+  workflow_call:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    name: Unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install Dependencies
+        run: bun install --frozen-lockfile
+
+      # ng test, not bare vitest: the component specs import path-mapped subpackages (@ship-ui/core/*) that only
+      # the Angular builder resolves.
+      - name: Run the library suite
+        run: npx ng test ship-ui --watch=false
+
+  build:
+    name: Library build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Install Dependencies
+        run: bun install --frozen-lockfile
+
+      # The production build is the library's typecheck (vitest transpiles without one); it also bundles the CLIs
+      # and the MCP server.
+      - name: Build the library
+        run: bun run build:prod
+
+      - name: Smoke test the packaged MCP server
+        run: bun mcp-server/smoke.ts dist/ship-ui/bin/mcp/index.js
+
+      - name: Smoke test the packaged MCP server over HTTP
+        run: bun mcp-server/smoke-http.ts dist/ship-ui/bin/mcp/index.js
+
+  docs:
+    name: Docs typecheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install Dependencies
+        run: bun install --frozen-lockfile
+
+      # The build prerenders every route; the API reference reads this asset.
+      - name: Generate MCP component metadata
+        run: bun mcp-server/scan.ts
+
+      - name: Build design-system (development)
+        run: npx ng build design-system --configuration development
+
+  lint:
+    name: Lints
+    runs-on: ubuntu-latest
+    steps:
+      # The migration check compares against the last release tag, so it needs the history and tags.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install Dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Structure
+        run: bun run lint:structure
+
+      - name: Migration rules
+        run: bun run lint:migration
+
+      - name: ShipUI templates in the docs
+        run: bun run build:cli && bun mcp-server/scan.ts && node projects/ship-ui/bin/ship-lint.mjs projects/design-system/src --quiet
+
+      # Task files and grader of the agent eval against their reference solutions; no API calls.
+      - name: Agent eval dry run
+        run: bun run eval:agent --dry-run

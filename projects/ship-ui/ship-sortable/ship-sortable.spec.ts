@@ -278,41 +278,208 @@ describe('ShipSortable', () => {
       sortable4.dragEnd();
     });
 
-    function createMockTouchEvent(type: string, target: HTMLElement, clientX = 0, clientY = 0): TouchEvent {
-      const touch = {
-        identifier: Date.now(),
+    function createMockTouchEvent(
+      type: string,
+      target: HTMLElement,
+      clientX = 0,
+      clientY = 0,
+      fingers = 1
+    ): TouchEvent {
+      const touches = Array.from({ length: fingers }, (_, i) => ({
+        identifier: i,
         target: target,
-        clientX: clientX,
+        clientX: clientX + i * 40,
         clientY: clientY,
-        screenX: clientX,
+        screenX: clientX + i * 40,
         screenY: clientY,
-        pageX: clientX,
+        pageX: clientX + i * 40,
         pageY: clientY,
-      } as unknown as Touch;
+      })) as unknown as Touch[];
 
       const event = new CustomEvent(type, { bubbles: true, cancelable: true }) as any;
-      event.touches = [touch];
-      event.targetTouches = [touch];
-      event.changedTouches = [touch];
+      event.touches = touches;
+      event.targetTouches = touches;
+      event.changedTouches = touches;
       return event;
     }
 
-    it('should not initiate touch drag until sorting is enabled (default)', async () => {
-      const list4El = fixture.nativeElement.querySelector('#list4');
-      const firstItem = list4El.querySelector('.item');
+    describe('defaults (no touch inputs bound)', () => {
+      it('picks an item up only after a 300ms long press', () => {
+        const firstItem = fixture.nativeElement.querySelector('#list4 .item');
 
-      const touchStart = createMockTouchEvent('touchstart', firstItem, 100, 100);
-      firstItem.dispatchEvent(touchStart);
+        firstItem.dispatchEvent(createMockTouchEvent('touchstart', firstItem, 100, 100));
+        vi.advanceTimersByTime(299);
+        fixture.detectChanges();
+
+        expect(sortable4.isTouchDragging).toBe(false);
+        expect(sortableService.activeSource).toBeNull();
+
+        vi.advanceTimersByTime(1);
+        fixture.detectChanges();
+
+        expect(sortable4.isTouchDragging).toBe(true);
+        expect(sortableService.activeSource).toBe(sortable4);
+        expect(sortableService.activeDraggedElement).toBe(firstItem);
+        expect(firstItem.classList.contains('sortable-ghost')).toBe(true);
+        expect(document.querySelector('.sortable-ghost-touch')).toBeTruthy();
+
+        const touchEnd = createMockTouchEvent('touchend', firstItem, 100, 100);
+        document.dispatchEvent(touchEnd);
+        fixture.detectChanges();
+
+        // The drop swallows the compatibility click, and the drag is torn down.
+        expect(touchEnd.defaultPrevented).toBe(true);
+        expect(sortable4.isTouchDragging).toBe(false);
+        expect(sortableService.activeSource).toBeNull();
+        expect(document.querySelector('.sortable-ghost-touch')).toBeNull();
+      });
+
+      it('reorders after a long press and a drag', () => {
+        const firstItem = fixture.nativeElement.querySelector('#list4 .item');
+
+        firstItem.dispatchEvent(createMockTouchEvent('touchstart', firstItem, 100, 100));
+        vi.advanceTimersByTime(300);
+        fixture.detectChanges();
+
+        const touchMove = createMockTouchEvent('touchmove', firstItem, 100, 160);
+        document.dispatchEvent(touchMove);
+        expect(touchMove.defaultPrevented).toBe(true);
+
+        let dropped: ShipDropEvent | null = null;
+        sortable4.sortDrop.subscribe((event) => (dropped = event));
+
+        sortable4.dragToIndex.set(2);
+        document.dispatchEvent(createMockTouchEvent('touchend', firstItem, 100, 160));
+        fixture.detectChanges();
+
+        expect(dropped).toMatchObject({ container: sortable4, previousIndex: 0, currentIndex: 2 });
+      });
+
+      it('leaves the touch to the browser before the long press fires, so the list scrolls', () => {
+        const firstItem = fixture.nativeElement.querySelector('#list4 .item');
+
+        const touchStart = createMockTouchEvent('touchstart', firstItem, 100, 100);
+        firstItem.dispatchEvent(touchStart);
+        expect(touchStart.defaultPrevented).toBe(false);
+
+        const smallMove = createMockTouchEvent('touchmove', firstItem, 100, 104);
+        document.dispatchEvent(smallMove);
+        expect(smallMove.defaultPrevented).toBe(false);
+
+        const scroll = createMockTouchEvent('touchmove', firstItem, 100, 140);
+        document.dispatchEvent(scroll);
+        expect(scroll.defaultPrevented).toBe(false);
+
+        vi.advanceTimersByTime(300);
+        fixture.detectChanges();
+
+        expect(sortable4.isTouchDragging).toBe(false);
+        expect(sortableService.activeSource).toBeNull();
+      });
+
+      it('does nothing on a quick tap', () => {
+        const firstItem = fixture.nativeElement.querySelector('#list4 .item');
+
+        firstItem.dispatchEvent(createMockTouchEvent('touchstart', firstItem, 100, 100));
+        vi.advanceTimersByTime(120);
+
+        const touchEnd = createMockTouchEvent('touchend', firstItem, 100, 100);
+        document.dispatchEvent(touchEnd);
+        vi.advanceTimersByTime(300);
+        fixture.detectChanges();
+
+        expect(touchEnd.defaultPrevented).toBe(false);
+        expect(sortable4.isTouchDragging).toBe(false);
+        expect(sortableService.activeSource).toBeNull();
+      });
+
+      it('never picks up on a two-finger touch', () => {
+        const firstItem = fixture.nativeElement.querySelector('#list4 .item');
+
+        firstItem.dispatchEvent(createMockTouchEvent('touchstart', firstItem, 100, 100, 2));
+        vi.advanceTimersByTime(300);
+        fixture.detectChanges();
+        expect(sortable4.isTouchDragging).toBe(false);
+
+        // A second finger landing during the press cancels it too.
+        firstItem.dispatchEvent(createMockTouchEvent('touchstart', firstItem, 100, 100));
+        document.dispatchEvent(createMockTouchEvent('touchmove', firstItem, 100, 100, 2));
+        vi.advanceTimersByTime(300);
+        fixture.detectChanges();
+
+        expect(sortable4.isTouchDragging).toBe(false);
+        expect(sortableService.activeSource).toBeNull();
+      });
+
+      it('holds off the context menu only while a touch is pressed', () => {
+        const firstItem = fixture.nativeElement.querySelector('#list4 .item');
+
+        firstItem.dispatchEvent(createMockTouchEvent('touchstart', firstItem, 100, 100));
+        const during = new Event('contextmenu', { bubbles: true, cancelable: true });
+        firstItem.dispatchEvent(during);
+        expect(during.defaultPrevented).toBe(true);
+
+        document.dispatchEvent(createMockTouchEvent('touchend', firstItem, 100, 100));
+        const after = new Event('contextmenu', { bubbles: true, cancelable: true });
+        firstItem.dispatchEvent(after);
+        expect(after.defaultPrevented).toBe(false);
+      });
+
+      it('starts a mouse drag immediately, with no long press', () => {
+        const firstItem = fixture.nativeElement.querySelector('#list4 .item');
+
+        const dragStart = new Event('dragstart', { bubbles: true }) as any;
+        dragStart.dataTransfer = { effectAllowed: '', setDragImage: vi.fn() };
+        dragStart.clientX = 100;
+        dragStart.clientY = 100;
+        firstItem.dispatchEvent(dragStart);
+
+        expect(sortableService.activeSource).toBe(sortable4);
+        expect(sortableService.activeDraggedElement).toBe(firstItem);
+        expect(sortable4.dragStartIndex()).toBe(0);
+        expect(sortable4.isTouchDragging).toBe(false);
+      });
+    });
+
+    it('registers a passive touchstart for longpress and an active one for handles', () => {
+      const firstItem = fixture.nativeElement.querySelector('#list1 .item') as HTMLElement;
+      const spy = vi.spyOn(firstItem, 'addEventListener');
+      const touchStartOptions = () =>
+        spy.mock.calls.filter(([type]) => type === 'touchstart').map(([, , options]) => (options as any)?.passive);
+
+      host.list1TouchEnabled.set(true);
+      host.list1TouchActivation.set('longpress');
+      fixture.detectChanges();
+      expect(touchStartOptions()).toEqual([true]);
+
+      spy.mockClear();
+      host.list1TouchActivation.set('handle');
+      fixture.detectChanges();
+      expect(touchStartOptions()).toEqual([false]);
+
+      spy.mockClear();
+      host.list1TouchActivation.set('none');
+      fixture.detectChanges();
+      expect(touchStartOptions()).toEqual([]);
+    });
+
+    it('does not initiate touch drag when touchActivation is none', () => {
+      host.list1TouchEnabled.set(true);
+      host.list1TouchActivation.set('none');
       fixture.detectChanges();
 
+      const firstItem = fixture.nativeElement.querySelector('#list1 .item');
+      firstItem.dispatchEvent(createMockTouchEvent('touchstart', firstItem, 100, 100));
       vi.advanceTimersByTime(300);
       fixture.detectChanges();
 
-      expect(sortable4.isTouchDragging).toBe(false);
+      expect(sortable1.isTouchDragging).toBe(false);
       expect(sortableService.activeSource).toBeNull();
     });
 
     it('should not initiate touch drag when touchEnabled is explicitly false', async () => {
+      host.list1TouchEnabled.set(true);
+      fixture.detectChanges();
       host.list1TouchEnabled.set(false);
       fixture.detectChanges();
 
@@ -501,5 +668,177 @@ describe('ShipSortable', () => {
       expect(host.dropEvent2?.previousIndex).toBe(0);
       expect(host.dropEvent2?.currentIndex).toBe(1);
     });
+  });
+});
+
+@Component({
+  template: `
+    <div #row id="row" [shSortable]="manager" shSortableAxis="x">
+      @for (column of columns(); track column) {
+        <div class="header" draggable="true">
+          <span class="handle" sort-handle>::</span>
+          {{ column }}
+        </div>
+      }
+    </div>
+
+    <div #plain id="plain" [shSortable]="items" shSortableAxis="x">
+      @for (item of items(); track item) {
+        <div class="item" draggable="true">{{ item }}</div>
+      }
+    </div>
+
+    <div #list id="list" [shSortable]="listManager" shSortableAxis="y">
+      @for (item of items(); track item) {
+        <div class="item" draggable="true" tabindex="0">{{ item }}</div>
+      }
+    </div>
+  `,
+  standalone: true,
+  imports: [ShipSortable],
+})
+class AxisHostComponent {
+  columns = signal(['To do', 'Doing', 'Review', 'Done']);
+  manager = createSortableManager(this.columns);
+  items = signal(['A', 'B', 'C']);
+  listManager = createSortableManager(this.items);
+  row = viewChild.required('row', { read: ShipSortable });
+  list = viewChild.required('list', { read: ShipSortable });
+  plain = viewChild.required('plain', { read: ShipSortable });
+}
+
+describe('ShipSortable axis and keyboard', () => {
+  let fixture: ComponentFixture<AxisHostComponent>;
+  let host: AxisHostComponent;
+
+  const settle = async () => {
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    fixture.detectChanges();
+  };
+
+  const key = (el: Element, key: string) => {
+    const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+    el.dispatchEvent(event);
+    return event;
+  };
+
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({ imports: [AxisHostComponent] }).compileComponents();
+    fixture = TestBed.createComponent(AxisHostComponent);
+    host = fixture.componentInstance;
+    await settle();
+  });
+
+  it('makes the handles focusable and announces the axis keys', () => {
+    const handle = fixture.nativeElement.querySelector('#row [sort-handle]') as HTMLElement;
+    expect(handle.getAttribute('tabindex')).toBe('0');
+    const shortcuts = handle.getAttribute('aria-keyshortcuts') ?? '';
+    expect(shortcuts).toContain('ArrowRight');
+    expect(shortcuts).not.toContain('ArrowDown');
+  });
+
+  it('moves a header with the left/right keys on its handle and keeps focus on it', async () => {
+    const handles = fixture.nativeElement.querySelectorAll('#row [sort-handle]') as NodeListOf<HTMLElement>;
+    handles[0].focus();
+
+    expect(key(handles[0], 'ArrowRight').defaultPrevented).toBe(true);
+    await settle();
+    expect(host.columns()).toEqual(['Doing', 'To do', 'Review', 'Done']);
+    const focused = document.activeElement as HTMLElement;
+    expect(focused.closest('[draggable]')?.textContent).toContain('To do');
+
+    key(focused, 'ArrowLeft');
+    await settle();
+    expect(host.columns()).toEqual(['To do', 'Doing', 'Review', 'Done']);
+
+    key(document.activeElement as HTMLElement, 'End');
+    await settle();
+    expect(host.columns()).toEqual(['Doing', 'Review', 'Done', 'To do']);
+
+    key(document.activeElement as HTMLElement, 'Home');
+    await settle();
+    expect(host.columns()).toEqual(['To do', 'Doing', 'Review', 'Done']);
+  });
+
+  it('ignores the other axis and the ends', async () => {
+    const handle = fixture.nativeElement.querySelector('#row [sort-handle]') as HTMLElement;
+    expect(key(handle, 'ArrowDown').defaultPrevented).toBe(false);
+    expect(key(handle, 'ArrowLeft').defaultPrevented).toBe(true);
+    await settle();
+    expect(host.columns()).toEqual(['To do', 'Doing', 'Review', 'Done']);
+
+    const items = fixture.nativeElement.querySelectorAll('#list .item') as NodeListOf<HTMLElement>;
+    expect(key(items[2], 'ArrowRight').defaultPrevented).toBe(false);
+    key(items[2], 'ArrowUp');
+    await settle();
+    expect(host.items()).toEqual(['A', 'C', 'B']);
+  });
+
+  it('emits the outputs instead when there is no manager', async () => {
+    const plain = host.plain();
+    const drops: ShipDropEvent[] = [];
+    const after: { fromIndex: number; toIndex: number }[] = [];
+    plain.sortDrop.subscribe((e) => drops.push(e));
+    plain.afterDrop.subscribe((e) => after.push(e));
+
+    key(fixture.nativeElement.querySelector('#plain .item') as HTMLElement, 'ArrowRight');
+    await settle();
+    expect(drops).toEqual([{ previousContainer: plain, container: plain, previousIndex: 0, currentIndex: 1 }]);
+    expect(after).toEqual([{ fromIndex: 0, toIndex: 1 }]);
+    expect(host.items()).toEqual(['A', 'B', 'C']);
+  });
+
+  it('targets the nearest slot along the x axis only while dragging', async () => {
+    const row = host.row();
+    const rowEl = fixture.nativeElement.querySelector('#row') as HTMLElement;
+    rowEl.getBoundingClientRect = () => ({ left: 0, top: 0, right: 400, bottom: 40, width: 400, height: 40 } as DOMRect);
+    row.initialPositions.set([
+      { x: 0, y: 0, width: 100, height: 40 },
+      { x: 100, y: 0, width: 100, height: 40 },
+      { x: 200, y: 0, width: 100, height: 40 },
+      { x: 300, y: 0, width: 100, height: 40 },
+    ]);
+    const service = TestBed.inject(ShipSortableService);
+    service.activeSource = row;
+    service.activeTarget = row;
+    row.dragStartIndex.set(0);
+
+    // Far below the row on the y axis, but over the third slot on x: x alone decides.
+    row.processDragOver(260, 600);
+    expect(row.dragToIndex()).toBe(2);
+
+    row.processDragOver(20, -300);
+    expect(row.dragToIndex()).toBe(0);
+
+    row.dragEnd();
+  });
+});
+
+// Items that already exist when the directive starts, as on a hydrated server-rendered page: the MutationObserver never
+// fires for them, so the directive has to read them after the first render.
+@Component({
+  template: `
+    <div shSortable>
+      <div draggable="true">a</div>
+      <div draggable="true">b</div>
+      <div draggable="true">c</div>
+    </div>
+  `,
+  imports: [ShipSortable],
+})
+class StaticItemsHost {
+  sortable = viewChild.required(ShipSortable);
+}
+
+describe('ShipSortable with pre-rendered items', () => {
+  it('picks up items that were in the DOM before it started observing', async () => {
+    const fixture = TestBed.createComponent(StaticItemsHost);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const items = fixture.componentInstance.sortable().dragables();
+    expect(items.length).toBe(3);
+    expect(items.map((el) => el.textContent)).toEqual(['a', 'b', 'c']);
   });
 });

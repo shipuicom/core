@@ -1,24 +1,67 @@
 @use 'helpers' as *;
 
-$shipChip: true !default;
-$shipChipShadow: false !default;
+// Skin: selection tokens per variant. The sheet sets --sheet-* under `.sh-sheet.<variant>`, so the selected state is
+// repeated with the variant class in the selector: that is what lets the selection win the cascade. Colour comes from
+// the --c-* tokens of the host's colour class, falling back to the uncoloured base steps.
+@mixin selected() {
+  --chip-sel-bg: var(--c-8, var(--base-12));
+  --chip-sel-c: var(--c-c8, var(--base-1));
+  --chip-sel-bc: var(--chip-sel-bg);
+  --chip-sel-ring: var(--c-8, var(--base-8));
 
-@if $shipChip == true {
+  --sheet-bg: var(--chip-sel-bg);
+  --sheet-c: var(--chip-sel-c);
+  --sheet-bc: var(--chip-sel-bc);
+  --sheet-ic: var(--chip-sel-c);
+  --chip-ic: var(--chip-sel-c);
+
+  div {
+    color: var(--chip-sel-c);
+  }
+}
+
+// Filled variants are already solid: a ring marks the selection on top of the fill.
+@mixin selected-ring() {
+  box-shadow: 0 0 0 2px var(--base-1), 0 0 0 4px var(--chip-sel-ring);
+}
+
+@layer ship {
+  sh-chip {
+    // Without a background the simple variant also drops its hairline.
+    &.no-bg.simple {
+      --sheet-bc: transparent;
+      border-color: transparent;
+    }
+
+    &.selected,
+    &.simple.selected,
+    &.outlined.selected {
+      @include selected();
+    }
+
+    &.flat.selected,
+    &.raised.selected {
+      @include selected();
+      @include selected-ring();
+    }
+  }
+
   sh-chip {
     --chip-h: #{p2r(32)};
     --chip-s: calc(var(--chip-h) / 2);
+    --chip-py: 0;
+    --chip-px: var(--pad-x-3);
 
     &.sh-sheet {
       --sheet-c: var(--chip-c);
       --sheet-s: var(--chip-s);
     }
 
-    --chip-bs: var(--ship-chip-shadow, none);
 
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    padding: p2r(0 12);
+    padding: var(--chip-py) var(--chip-px);
 
     font: var(--paragraph-30B);
     height: var(--chip-h);
@@ -28,20 +71,20 @@ $shipChipShadow: false !default;
     div {
       display: flex;
       align-items: center;
-      gap: p2r(8);
+      gap: var(--gap-x-2);
       color: var(--chip-c);
     }
 
     &.sharp {
       --chip-s: calc(var(--chip-h) / 4);
-      padding: p2r(0 8);
+      --chip-px: var(--pad-x-2);
 
       &.small {
-        padding: p2r(0 6);
+        --chip-px: var(--pad-x-1);
       }
 
       &.xsmall {
-        padding: p2r(0 4);
+        --chip-px: var(--pad-x-1);
       }
     }
 
@@ -61,10 +104,10 @@ $shipChipShadow: false !default;
       --chip-h: #{p2r(24)};
 
       font: var(--paragraph-40B);
-      padding: p2r(0 8);
+      --chip-px: var(--pad-x-2);
 
       div {
-        gap: p2r(4);
+        gap: var(--gap-x-1);
       }
 
       sh-icon {
@@ -76,7 +119,7 @@ $shipChipShadow: false !default;
       --chip-h: #{p2r(20)};
 
       font: var(--paragraph-40B);
-      padding: p2r(0 6);
+      --chip-px: var(--pad-x-1);
 
       div {
         gap: p2r(2);
@@ -90,15 +133,34 @@ $shipChipShadow: false !default;
     &.no-bg {
       --sheet-bg: transparent;
       background: transparent;
+    }
 
-      &.simple,
-      &.simple.primary,
-      &.simple.accent,
-      &.simple.warn,
-      &.simple.error,
-      &.simple.success {
-        --sheet-bc: transparent;
-        border-color: transparent;
+    // Selected state. The tokens default per variant and colour; override --chip-sel-* to restyle.
+    // Selected colours come from the skin block at the top of this file; the dynamic and no-bg treatments,
+    // which do not depend on a variant, follow it here.
+    &.selected {
+      // Dynamic chips carry an arbitrary --chip-c: deepen the tint and draw the colour as an inset ring.
+      &.dynamic {
+        --chip-sel-bg: rgb(from var(--chip-c) r g b / 0.3);
+        --chip-sel-c: var(--chip-c);
+        --chip-sel-ring: var(--chip-c);
+
+        box-shadow: inset 0 0 0 #{p2r(1.5)} var(--chip-sel-ring);
+      }
+
+      &.no-bg {
+        --sheet-bg: transparent;
+        --chip-sel-c: var(--chip-sel-ring);
+        box-shadow: inset 0 0 0 #{p2r(1.5)} var(--chip-sel-ring);
+      }
+    }
+
+    &[role='button'] {
+      cursor: pointer;
+
+      &:focus-visible {
+        outline: 2px solid var(--primary-8);
+        outline-offset: 2px;
       }
     }
 

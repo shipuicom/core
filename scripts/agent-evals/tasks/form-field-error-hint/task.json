@@ -1,0 +1,24 @@
+{
+  "id": "form-field-error-hint",
+  "title": "Textarea with hint and error",
+  "tags": ["slots", "markers", "imports"],
+  "prompt": "Build a \"Bio\" textarea with a hint showing the character count out of 200 and an error message when it is longer than 200 characters.",
+  "checks": {
+    "components": ["ShipFormField"],
+    "slots": [
+      {
+        "component": "ShipFormField",
+        "slot": "textarea"
+      },
+      {
+        "component": "ShipFormField",
+        "slot": "[hint]"
+      },
+      {
+        "component": "ShipFormField",
+        "slot": "[error]"
+      }
+    ],
+    "imports": true
+  }
+}

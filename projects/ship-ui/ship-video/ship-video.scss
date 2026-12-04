@@ -1,27 +1,29 @@
 @use 'helpers' as *;
 
-$shipVideo: true !default;
-
-@if $shipVideo == true {
+@layer ship {
   sh-video {
     // themable knobs — override any of these on sh-video (or an ancestor)
-    --vid-accent: var(--primary-8);
+    --vid-accent: var(--c-8, var(--primary-8));
     --vid-ad-accent: var(--warn-8);
-    --vid-ad-accent-text: #000;
-    --vid-chrome-text: #fff;
-    --vid-chrome-bg: linear-gradient(to top, rgba(0, 0, 0, 0.72), rgba(0, 0, 0, 0.28) 60%, transparent);
-    --vid-chrome-bg-edge: #121212;
-    --vid-surface-bg: #000;
-    --vid-rail-bg: rgba(255, 255, 255, 0.24);
-    --vid-rail-buffered: rgba(255, 255, 255, 0.42);
-    --vid-rail-height: #{p2r(3)};
-    --vid-rail-height-active: #{p2r(5)};
-    --vid-knob-size: #{p2r(12)};
-    --vid-marker-bg: rgba(255, 255, 255, 0.85);
-    --vid-button-hover-bg: rgba(255, 255, 255, 0.14);
-    --vid-chip-bg: rgba(0, 0, 0, 0.72);
+    --vid-ad-accent-text: var(--dark-text);
+    --vid-chrome-text: var(--light-text);
+    --vid-chrome-bg: linear-gradient(to top, rgb(from var(--dark-text) r g b / 72%), rgb(from var(--dark-text) r g b / 28%) 60%, transparent);
+    --vid-chrome-bg-edge: color-mix(in srgb, var(--dark-text) 93%, var(--light-text));
+    --vid-surface-bg: var(--dark-text);
+    --vid-rail-bg: rgb(from var(--light-text) r g b / 24%);
+    --vid-rail-buffered: rgb(from var(--light-text) r g b / 42%);
+    --vid-rail-h: #{p2r(3)};
+    --vid-rail-h-a: #{p2r(5)};
+    --vid-knob-si: #{p2r(12)};
+    --vid-marker-bg: rgb(from var(--light-text) r g b / 85%);
+    --vid-btn-bg-h: rgb(from var(--light-text) r g b / 14%);
+    --vid-chip-bg: rgb(from var(--dark-text) r g b / 72%);
+    --vid-chip-bg-h: rgb(from var(--dark-text) r g b / 90%);
+    --vid-chip-bc: rgb(from var(--light-text) r g b / 40%);
+    --vid-thumb-bc: rgb(from var(--light-text) r g b / 90%);
+    --vid-dot-bg: rgb(from var(--light-text) r g b / 50%);
     --vid-br: var(--shape-2);
-    --vid-focus: var(--primary-8);
+    --vid-focus: var(--c-8, var(--primary-8));
 
     position: relative;
     display: block;
@@ -35,23 +37,6 @@ $shipVideo: true !default;
 
     &.sharp {
       --vid-br: 0;
-    }
-
-    &.accent {
-      --vid-accent: var(--accent-8);
-      --vid-focus: var(--accent-8);
-    }
-    &.warn {
-      --vid-accent: var(--warn-8);
-      --vid-focus: var(--warn-8);
-    }
-    &.error {
-      --vid-accent: var(--error-8);
-      --vid-focus: var(--error-8);
-    }
-    &.success {
-      --vid-accent: var(--success-8);
-      --vid-focus: var(--success-8);
     }
 
     &:focus-visible {
@@ -129,7 +114,7 @@ $shipVideo: true !default;
     .sh-video-ad-link {
       display: inline-flex;
       align-items: center;
-      gap: p2r(4);
+      gap: var(--gap-x-1);
       color: var(--vid-chrome-text);
       font-size: p2r(13);
       text-decoration: none;
@@ -154,7 +139,7 @@ $shipVideo: true !default;
       align-items: center;
       gap: p2r(6);
       padding: p2r(8) p2r(14);
-      border: p2r(1) solid rgba(255, 255, 255, 0.4);
+      border: p2r(1) solid var(--vid-chip-bc);
       border-radius: var(--shape-1);
       background: var(--vid-chip-bg);
       color: var(--vid-chrome-text);
@@ -171,7 +156,7 @@ $shipVideo: true !default;
 
         &:hover,
         &:focus-visible {
-          background: rgba(0, 0, 0, 0.9);
+          background: var(--vid-chip-bg-h);
           border-color: var(--vid-chrome-text);
         }
       }
@@ -254,7 +239,7 @@ $shipVideo: true !default;
       }
 
       &:hover {
-        background: var(--vid-button-hover-bg);
+        background: var(--vid-btn-bg-h);
       }
 
       &:focus-visible {
@@ -285,7 +270,7 @@ $shipVideo: true !default;
       .sh-video-scrubber-rail {
         position: relative;
         width: 100%;
-        height: var(--vid-rail-height);
+        height: var(--vid-rail-h);
         border-radius: p2r(2);
         background: var(--vid-rail-bg);
         overflow: hidden;
@@ -294,7 +279,7 @@ $shipVideo: true !default;
 
       &:hover .sh-video-scrubber-rail,
       &:focus-visible .sh-video-scrubber-rail {
-        height: var(--vid-rail-height-active);
+        height: var(--vid-rail-h-a);
       }
 
       .sh-video-scrubber-buffered {
@@ -323,8 +308,8 @@ $shipVideo: true !default;
       .sh-video-scrubber-knob {
         position: absolute;
         top: 50%;
-        width: var(--vid-knob-size);
-        height: var(--vid-knob-size);
+        width: var(--vid-knob-si);
+        height: var(--vid-knob-si);
         border-radius: 50%;
         background: var(--vid-accent);
         transform: translate(-50%, -50%) scale(0);
@@ -343,15 +328,15 @@ $shipVideo: true !default;
         display: flex;
         flex-direction: column;
         align-items: center;
-        gap: p2r(4);
+        gap: var(--gap-y-1);
         transform: translateX(-50%);
         pointer-events: none;
       }
 
       .sh-video-scrubber-thumb {
         border-radius: var(--shape-1);
-        border: p2r(2) solid rgba(255, 255, 255, 0.9);
-        background-color: #000;
+        border: p2r(2) solid var(--vid-thumb-bc);
+        background-color: var(--vid-surface-bg);
         background-repeat: no-repeat;
       }
 
@@ -406,7 +391,7 @@ $shipVideo: true !default;
     .sh-video-time {
       display: inline-flex;
       align-items: center;
-      gap: p2r(4);
+      gap: var(--gap-x-1);
       padding: 0 p2r(8);
       font-size: p2r(13);
       font-variant-numeric: tabular-nums;
@@ -436,7 +421,7 @@ $shipVideo: true !default;
         width: p2r(8);
         height: p2r(8);
         border-radius: 50%;
-        background: rgba(255, 255, 255, 0.5);
+        background: var(--vid-dot-bg);
       }
 
       &.at-edge .sh-video-live-dot {
@@ -444,7 +429,7 @@ $shipVideo: true !default;
       }
 
       &:hover {
-        background: var(--vid-button-hover-bg);
+        background: var(--vid-btn-bg-h);
       }
 
       &:focus-visible {
@@ -500,13 +485,13 @@ $shipVideo: true !default;
 
         .sh-video-scrubber-knob {
           top: auto;
-          bottom: calc(var(--vid-rail-height) / 2);
+          bottom: calc(var(--vid-rail-h) / 2);
           transform: translate(-50%, 50%) scale(0);
         }
 
         &:hover .sh-video-scrubber-knob,
         &:focus-visible .sh-video-scrubber-knob {
-          bottom: calc(var(--vid-rail-height-active) / 2);
+          bottom: calc(var(--vid-rail-h-a) / 2);
           transform: translate(-50%, 50%) scale(1);
         }
 

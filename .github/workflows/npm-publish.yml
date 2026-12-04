@@ -7,9 +7,21 @@ on:
   # manual trigger — e.g. to re-run a deploy missed during a GitHub Actions outage
   workflow_dispatch:
 
+# One release at a time: a second push waits for the first publish instead of racing it.
+concurrency:
+  group: npm-publish
+  cancel-in-progress: false
+
 jobs:
+  checks:
+    uses: ./.github/workflows/ci.yml
+
   build-and-deploy:
+    needs: checks
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # npm trusted publishing (OIDC)
 
     steps:
       - name: Checkout Code
@@ -25,6 +37,16 @@ jobs:
         with:
           bun-version: latest
 
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+
+      # trusted publishing needs npm >= 11.5.1
+      - name: Update npm
+        run: npm install -g npm@latest
+
       - name: Setup Zig
         uses: mlugg/setup-zig@v2
         with:
@@ -33,27 +55,41 @@ jobs:
       - name: Install Dependencies
         run: bun install --frozen-lockfile
 
-      - name: Check if package.json was modified
+      # Publish when the library's version is not on npm yet, rather than when the head commit touched package.json:
+      # that misses rebase merges, a release whose build failed and was fixed in a later commit, and manual re-runs.
+      - name: Check whether this version is published
         id: check_package_json_change
         run: |
-          if git rev-list --count HEAD > 1; then 
-            changed=$(if git diff --name-only HEAD^ HEAD | grep 'projects/ship-ui/package.json' >/dev/null; then echo 'true'; else echo 'false'; fi)
-          else
+          name=$(node -p "require('./projects/ship-ui/package.json').name")
+          version=$(node -p "require('./projects/ship-ui/package.json').version")
+          if npm view "$name@$version" version >/dev/null 2>&1; then
+            echo "$name@$version is already on npm; nothing to publish."
             changed="false"
+          else
+            echo "$name@$version is not on npm yet; building and publishing."
+            changed="true"
           fi
-
-          # Write the output to the environment file
           echo "changed=$changed" >> $GITHUB_ENV
+
+      # The release must not ship rules that rewrite names consumers never had, nor miss a rename they do have.
+      - name: Check structure and migration rules
+        if: env.changed == 'true' && github.ref == 'refs/heads/main'
+        run: bun run lint:structure && bun run lint:migration
 
       - name: Build Library
         if: env.changed == 'true' && github.ref == 'refs/heads/main'
         run: bun run build:prod
 
-      - name: Publish (if package.json changed)
+      # Exercise the package layout as published: bin/mcp/index.js must find assets/mcp/components.json.
+      - name: Smoke test the packaged MCP server
+        if: env.changed == 'true' && github.ref == 'refs/heads/main'
+        run: bun mcp-server/smoke.ts dist/ship-ui/bin/mcp/index.js
+
+      - name: Smoke test the packaged MCP server over HTTP
+        if: env.changed == 'true' && github.ref == 'refs/heads/main'
+        run: bun mcp-server/smoke-http.ts dist/ship-ui/bin/mcp/index.js
+
+      - name: Publish (version not on npm yet)
         if: env.changed == 'true' && github.ref == 'refs/heads/main'
         working-directory: ./dist/ship-ui
-        run: |
-          echo "//registry.npmjs.org/:_authToken=${NPM_TOKEN}" > .npmrc
-          bun publish --access public
-        env:
-          NPM_TOKEN: ${{ secrets.NPM_TOKEN }} # Your NPM token from secrets
+        run: npm publish --access public
