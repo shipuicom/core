@@ -1,4 +1,4 @@
-import { afterNextRender, booleanAttribute, ChangeDetectionStrategy, Component, ElementRef, inject, input, model, output, ViewEncapsulation } from '@angular/core';
+import { afterNextRender, booleanAttribute, ChangeDetectionStrategy, Component, DestroyRef, ElementRef, inject, input, model, output, ViewEncapsulation } from '@angular/core';
 import { ShipPopover } from '@ship-ui/core/ship-popover';
 import { shipComponentClasses, generateUniqueId } from '@ship-ui/core';
 import { ShipColor, ShipFormFieldVariant, ShipSize } from '@ship-ui/core';
@@ -56,6 +56,7 @@ import { ShipColor, ShipFormFieldVariant, ShipSize } from '@ship-ui/core';
 })
 export class ShipFormFieldPopover {
   #selfRef = inject(ElementRef);
+  #destroyRef = inject(DestroyRef);
 
   /** Whether the popover is open. Two-way bindable. */
   isOpen = model<boolean>(false);
@@ -132,34 +133,30 @@ export class ShipFormFieldPopover {
     this.closed.emit();
   }
 
-  ngOnInit() {
+  // Autosize fallback for browsers without CSS field-sizing (Safari, Firefox).
+  #autosize = afterNextRender(() => {
     const supportFieldSizing = typeof CSS !== 'undefined' && CSS.supports('field-sizing', 'content');
-    const text = this.#selfRef.nativeElement.querySelector('textarea');
+    const text: HTMLTextAreaElement | null = this.#selfRef.nativeElement.querySelector('textarea');
 
-    if (!supportFieldSizing && text !== null) {
-      const text = this.#selfRef.nativeElement.querySelector('textarea');
+    if (supportFieldSizing || text === null) return;
 
-      function resize() {
-        text.style.height = 'auto';
-        text.style.height = text.scrollHeight + 'px';
-      }
+    const resize = () => {
+      text.style.height = 'auto';
+      text.style.height = text.scrollHeight + 'px';
+    };
 
-      
-      function delayedResize() {
-        setTimeout(resize, 0);
-      }
+    /* 0-timeout to get the already changed text */
+    const delayedResize = () => setTimeout(resize, 0);
+    const delayedEvents = ['cut', 'paste', 'drop', 'keydown'];
 
-      if (text) {
-        text.addEventListener('change', resize);
-        text.addEventListener('cut', delayedResize);
-        text.addEventListener('paste', delayedResize);
-        text.addEventListener('drop', delayedResize);
-        text.addEventListener('keydown', delayedResize);
+    text.addEventListener('change', resize);
+    delayedEvents.forEach((e) => text.addEventListener(e, delayedResize));
 
-        text.focus();
-        text.select();
-        resize();
-      }
-    }
-  }
+    this.#destroyRef.onDestroy(() => {
+      text.removeEventListener('change', resize);
+      delayedEvents.forEach((e) => text.removeEventListener(e, delayedResize));
+    });
+
+    resize();
+  });
 }

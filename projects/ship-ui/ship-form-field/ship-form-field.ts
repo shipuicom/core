@@ -1,4 +1,4 @@
-import { afterNextRender, booleanAttribute, ChangeDetectionStrategy, Component, ElementRef, inject, input, ViewEncapsulation } from '@angular/core';
+import { afterNextRender, booleanAttribute, ChangeDetectionStrategy, Component, DestroyRef, ElementRef, inject, input, ViewEncapsulation } from '@angular/core';
 import { shipComponentClasses, generateUniqueId } from '@ship-ui/core';
 import { ShipColor, ShipFormFieldVariant, ShipSize } from '@ship-ui/core';
 
@@ -45,6 +45,7 @@ import { ShipColor, ShipFormFieldVariant, ShipSize } from '@ship-ui/core';
 })
 export class ShipFormField {
   #selfRef = inject(ElementRef);
+  #destroyRef = inject(DestroyRef);
 
   /** Color theme applied to the field. */
   color = input<ShipColor | null>(null);
@@ -108,24 +109,23 @@ export class ShipFormField {
       const text = this.#selfRef.nativeElement.querySelector('textarea');
 
       if (!supportFieldSizing && text !== null) {
-        function resize() {
+        const resize = () => {
           text.style.height = 'auto';
           text.style.height = text.scrollHeight + 'px';
-        }
+        };
 
         /* 0-timeout to get the already changed text */
-        function delayedResize() {
-          setTimeout(resize, 0);
-        }
+        const delayedResize = () => setTimeout(resize, 0);
+        const delayedEvents = ['cut', 'paste', 'drop', 'keydown'];
 
         text.addEventListener('change', resize);
-        text.addEventListener('cut', delayedResize);
-        text.addEventListener('paste', delayedResize);
-        text.addEventListener('drop', delayedResize);
-        text.addEventListener('keydown', delayedResize);
+        delayedEvents.forEach((e) => text.addEventListener(e, delayedResize));
 
-        text.focus();
-        text.select();
+        this.#destroyRef.onDestroy(() => {
+          text.removeEventListener('change', resize);
+          delayedEvents.forEach((e) => text.removeEventListener(e, delayedResize));
+        });
+
         resize();
       }
     });
