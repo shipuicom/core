@@ -23,6 +23,13 @@
   `false`: select, spreadsheet, video (+ controls, playlist), toggle-card, menu, view-transition, file-upload, code,
   editor (+ image resize, collab), color-picker. A static `="false"` now reads as `false` too (it was truthy).
   `sh-file-upload` no longer renders `multiple="false"` on its native input, and its `multiple` still accepts `null`.
+- Toasts (`sh-alert-container` / `ShipAlertService`): each type gets its own icon and colour again (the type was bound
+  to `class`, not `color`, so every toast showed the question icon). Toasts are announced once, through the announcer
+  (assertive for `error`/`warn`, polite otherwise), instead of twice. `removeAlert()` plays the exit animation before
+  removing the toast, or removes it at once under `prefers-reduced-motion`. The close icon is a `<button>` labelled
+  "Dismiss", so keyboards can reach it. Toasts are tracked by id, so a new toast no longer re-renders the others.
+  New `sh-alert` input `live` (default `true`) turns its `alert`/`status` role off.
+- `ShipA11yAnnouncerService`: a polite message no longer cancels an assertive one still waiting to be read.
 
 ## 0.27.2
 

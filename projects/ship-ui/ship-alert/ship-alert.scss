@@ -114,8 +114,27 @@
     .close-icon {
       grid-area: closeIcon;
       color: var(--alert-close-ic);
-      transform: rotate(45deg);
-      transform-origin: center;
+      appearance: none;
+      background: none;
+      border: 0;
+      padding: 0;
+      margin: 0;
+      font: inherit;
+      line-height: 0;
+      cursor: pointer;
+      border-radius: var(--shape-1);
+
+      sh-icon {
+        display: block;
+        font-size: inherit;
+        transform: rotate(45deg);
+        transform-origin: center;
+      }
+
+      &:focus-visible {
+        outline: p2r(2) solid var(--primary-8);
+        outline-offset: p2r(2);
+      }
     }
 
     .title {
@@ -171,6 +190,10 @@
       &::before {
         opacity: 0;
       }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      transition: none;
     }
 
     &:has([content]) .alert {
