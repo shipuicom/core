@@ -11,6 +11,11 @@
   missing imports.
 - MCP `get_component_details` lists a component's slots (`<ng-content select>`) and the marker attributes it looks for
   on its children (e.g. `sort-handle`). Every MCP tool is annotated read-only.
+- MCP `search_icons`: finds Phosphor icon names for `<sh-icon>` by name, alias or common UI word (delete → `trash`,
+  settings → `gear`), with typos, and returns the exact markup in the requested weight. `get_icon_guide` now
+  describes `<sh-icon>` (it described `<i class="ph">`) and points at it, as do the `ship-ai init` rules.
+- `validate_template` and `ship-lint` warn about static `<sh-icon>` names Phosphor doesn't have, which ship-fg leaves
+  out of the font.
 - `ship-mcp --http [--port 3333] [--host 0.0.0.0]`: the MCP server over stateless Streamable HTTP (`POST /mcp`,
   `GET /health`, CORS, body and per-IP rate limits) for hosting it as a remote server; stdio stays the default.
   `Dockerfile.mcp` builds a container for it (see `docs/hosted-mcp.md`).

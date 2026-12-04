@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { validateTemplate, type TemplateComponent } from './validate-template';
+import { splitIconName, validateTemplate, type IconSet, type TemplateComponent } from './validate-template';
 
 const COLORS = ['primary', 'accent', 'warn', 'error', 'success', ''];
 const components: TemplateComponent[] = [
@@ -151,5 +151,65 @@ describe('validateTemplate', () => {
     const r = validateTemplate('<!-- <sh-nope> -->\n{{ a < b }}\n\n<sh-nope></sh-nope>', components);
     expect(r.errors).toHaveLength(1);
     expect(r.errors[0]!.line).toBe(4);
+  });
+
+  describe('icons', () => {
+    const icons: IconSet = {
+      weights: ['thin', 'light', 'bold', 'fill', 'duotone'],
+      icons: { trash: [], gear: [], 'arrow-left': [], x: [], asclepius: ['caduceus'] },
+      noRegular: ['x'],
+      synonyms: { help: ['gear'] },
+    };
+    const warn = (html: string) => validateTemplate(html, components, { icons }).warnings.map((w) => w.message);
+
+    it('splits a weight suffix off an icon name', () => {
+      expect(splitIconName('gear-bold', icons.weights)).toEqual({ name: 'gear', weight: 'bold' });
+      expect(splitIconName('arrow-left', icons.weights)).toEqual({ name: 'arrow-left' });
+    });
+
+    it('accepts known names with or without a weight', () => {
+      expect(
+        warn('<sh-icon>trash</sh-icon><sh-icon size="small">gear-bold</sh-icon>\n<sh-icon> arrow-left-fill </sh-icon>')
+      ).toEqual([]);
+    });
+
+    it('warns about an unknown static name, with a suggestion and the line', () => {
+      const r = validateTemplate('<div>\n  <sh-icon>trsh-bold</sh-icon>\n</div>', components, { icons });
+      expect(r.valid).toBe(true);
+      expect(r.errors).toEqual([]);
+      expect(r.warnings).toHaveLength(1);
+      expect(r.warnings[0]!.line).toBe(2);
+      expect(r.warnings[0]!.message).toContain('Did you mean "trash-bold"?');
+    });
+
+    it('suggests from the synonyms first', () => {
+      expect(warn('<sh-icon>help-fill</sh-icon>')).toEqual([expect.stringContaining('Did you mean "gear-fill"?')]);
+    });
+
+    it('warns that an alias is not a ligature', () => {
+      expect(warn('<sh-icon>caduceus</sh-icon>')).toEqual([expect.stringContaining('Unknown icon "caduceus"')]);
+    });
+
+    it('warns about a name with no regular glyph', () => {
+      expect(warn('<sh-icon>x</sh-icon><sh-icon>x-bold</sh-icon>')).toEqual([expect.stringContaining('"x-bold"')]);
+    });
+
+    it('skips dynamic content, comments and bound content', () => {
+      expect(
+        warn(
+          [
+            '<sh-icon>{{ icon() }}</sh-icon>',
+            '<sh-icon>{{ open ? "caret-up" : "nope" }}</sh-icon>',
+            '<!-- <sh-icon>nope</sh-icon> -->',
+            '<sh-icon [textContent]="name">nope</sh-icon>',
+            '<sh-icon>@if (a) { nope }</sh-icon>',
+          ].join('\n')
+        )
+      ).toEqual([]);
+    });
+
+    it('does nothing without icon data', () => {
+      expect(validateTemplate('<sh-icon>nope</sh-icon>', components).warnings).toEqual([]);
+    });
   });
 });
