@@ -245,6 +245,7 @@
         bottom: p2r(-6);
         left: 0;
         cursor: row-resize;
+        touch-action: none;
         z-index: 5;
 
         &:after {
@@ -391,6 +392,7 @@
         top: 0;
         right: p2r(-6);
         cursor: col-resize;
+        touch-action: none;
         z-index: 5;
 
         &:after {

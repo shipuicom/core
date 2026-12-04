@@ -1,6 +1,6 @@
 import { Component, computed, signal, TemplateRef, viewChild } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   parseSortByColumn,
   ShipRowResize,
@@ -112,6 +112,34 @@ class TestProjectedTableComponent {
     return direction === 'desc' ? sorted.reverse() : sorted;
   });
 }
+
+
+const pointer = (type: string, init: PointerEventInit = {}) =>
+  new PointerEvent(type, { bubbles: true, button: 0, pointerId: 1, ...init });
+
+/** Records document listeners; a listener counts as live until removed or its signal aborts. */
+function trackDocumentListeners() {
+  const added: { type: string; options: AddEventListenerOptions | undefined }[] = [];
+  const removed: string[] = [];
+  const add = vi.spyOn(document, 'addEventListener').mockImplementation(function (this: Document, type: string, listener: any, options?: any) {
+    added.push({ type, options: typeof options === 'object' ? options : undefined });
+    return EventTarget.prototype.addEventListener.call(this, type, listener, options);
+  } as any);
+  const remove = vi.spyOn(document, 'removeEventListener').mockImplementation(function (this: Document, type: string, listener: any, options?: any) {
+    removed.push(type);
+    return EventTarget.prototype.removeEventListener.call(this, type, listener, options);
+  } as any);
+  return {
+    live: (types: string[]) =>
+      added.filter((l) => types.includes(l.type) && !l.options?.signal?.aborted && !removed.includes(l.type)).map((l) => l.type),
+    restore: () => {
+      add.mockRestore();
+      remove.mockRestore();
+    },
+  };
+}
+
+const DRAG_TYPES = ['mousemove', 'mouseup', 'pointermove', 'pointerup', 'pointercancel', 'click'];
 
 describe('ShipTable sorting without [data]', () => {
   let fixture: ComponentFixture<TestProjectedTableComponent>;
@@ -452,18 +480,18 @@ describe('ShipTable Configuration-Based Columns', () => {
     const resizer = header.querySelector('.sh-resizer');
     expect(resizer).toBeTruthy();
 
-    // 1. Mouse down on the resizer
-    resizer.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    // 1. Pointer down on the resizer
+    resizer.dispatchEvent(pointer('pointerdown'));
     fixture.detectChanges();
     expect(header.classList.contains('resizing')).toBe(true);
 
-    // 2. Mouse move on document to simulate resizing/dragging
-    document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true }));
+    // 2. Pointer move (jsdom has no pointer capture, so the drag falls back to the document)
+    document.dispatchEvent(pointer('pointermove'));
     fixture.detectChanges();
     expect(header.classList.contains('resizing')).toBe(true);
 
-    // 3. Mouse up on document to release resizer
-    document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+    // 3. Pointer up releases the resizer
+    document.dispatchEvent(pointer('pointerup'));
     fixture.detectChanges();
     expect(header.classList.contains('resizing')).toBe(false);
 
@@ -1226,16 +1254,69 @@ describe('ShipRowResize', () => {
     Object.defineProperty(row, 'offsetHeight', { value: 40, configurable: true });
     const resizer = row.querySelector('.sh-row-resizer') as HTMLElement;
 
-    resizer.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
-    document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true }));
+    resizer.dispatchEvent(pointer('pointerdown'));
+    document.dispatchEvent(pointer('pointermove'));
 
     // resize is scheduled via requestAnimationFrame
     return new Promise<void>((resolve) => {
       requestAnimationFrame(() => {
-        document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+        document.dispatchEvent(pointer('pointerup'));
         expect(row.classList.contains('row-resized')).toBe(true);
         resolve();
       });
     });
+  });
+});
+
+describe('ShipResize document listeners', () => {
+  let tracker: ReturnType<typeof trackDocumentListeners>;
+  let fixture: ComponentFixture<TestConfigTableComponent>;
+
+  beforeEach(async () => {
+    tracker = trackDocumentListeners();
+    await TestBed.configureTestingModule({ imports: [TestConfigTableComponent] }).compileComponents();
+    fixture = TestBed.createComponent(TestConfigTableComponent);
+    fixture.componentInstance.columns.set([{ id: 'name', header: 'Name', resizable: true, size: '100px' }]);
+    fixture.detectChanges();
+  });
+
+  afterEach(() => tracker.restore());
+
+  const resizer = (): HTMLElement => fixture.nativeElement.querySelector('thead th .sh-resizer');
+
+  it('adds no document listeners until a resize starts', () => {
+    expect(resizer()).toBeTruthy();
+    expect(tracker.live(DRAG_TYPES)).toEqual([]);
+  });
+
+  it('captures the pointer on the handle instead of listening on the document', () => {
+    const handle = resizer();
+    const header = handle.parentElement as HTMLElement;
+    Object.defineProperty(header, 'offsetWidth', { value: 100, configurable: true });
+    const capture = vi.fn();
+    (handle as any).setPointerCapture = capture;
+
+    handle.dispatchEvent(pointer('pointerdown', { pointerType: 'touch' }));
+    fixture.detectChanges();
+    expect(capture).toHaveBeenCalledWith(1);
+    expect(header.classList.contains('resizing')).toBe(true);
+    expect(tracker.live(DRAG_TYPES)).toEqual([]);
+
+    handle.dispatchEvent(pointer('pointerup'));
+    fixture.detectChanges();
+    expect(header.classList.contains('resizing')).toBe(false);
+  });
+
+  it('removes fallback document listeners on release and on destroy', () => {
+    resizer().dispatchEvent(pointer('pointerdown'));
+    expect(tracker.live(DRAG_TYPES).sort()).toEqual(['pointercancel', 'pointermove', 'pointerup']);
+
+    document.dispatchEvent(pointer('pointerup'));
+    expect(tracker.live(DRAG_TYPES)).toEqual([]);
+
+    resizer().dispatchEvent(pointer('pointerdown'));
+    expect(tracker.live(DRAG_TYPES).length).toBe(3);
+    fixture.destroy();
+    expect(tracker.live(DRAG_TYPES)).toEqual([]);
   });
 });

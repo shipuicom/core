@@ -664,6 +664,8 @@ export class ShipSpreadsheet {
   });
 
   constructor() {
+    this.#destroyRef.onDestroy(() => this.#mouseDrag?.abort());
+
     // Model → axis maps, column stylesheet, and a fresh window.
     effect(() => {
       const sheet = this.sheet();
@@ -1190,15 +1192,12 @@ export class ShipSpreadsheet {
       this.fillDrag.set({ source, target: cell ? fillTargetOf(source, cell) : null });
     };
     const up = () => {
-      document.removeEventListener('mousemove', move);
-      document.removeEventListener('mouseup', up);
       const target = this.fillDrag()?.target ?? null;
       this.fillDrag.set(null);
       if (!target) return;
       this.fill(source, target);
     };
-    document.addEventListener('mousemove', move);
-    document.addEventListener('mouseup', up);
+    this.#trackMouseDrag(move, up);
   }
 
   /** Fill `target` from the pattern in `source` as one transaction, then select both. */
@@ -1234,8 +1233,6 @@ export class ShipSpreadsheet {
       this.resizeDrag.set({ axis, index, size: Math.max(min, Math.round(start + delta)) });
     };
     const up = () => {
-      document.removeEventListener('mousemove', move);
-      document.removeEventListener('mouseup', up);
       const drag = this.resizeDrag();
       this.resizeDrag.set(null);
       this.resizeHover.set(null);
@@ -1246,8 +1243,31 @@ export class ShipSpreadsheet {
           : { kind: 'set-row-height', row: index, height: drag.size },
       ]);
     };
-    document.addEventListener('mousemove', move);
-    document.addEventListener('mouseup', up);
+    this.#trackMouseDrag(move, up);
+  }
+
+  /** Listeners of the in-flight fill/resize drag; aborted on release or destroy. */
+  #mouseDrag: AbortController | null = null;
+
+  /**
+   * Route document mousemove/mouseup to a drag until the button is released.
+   * Destroying the sheet mid-drag drops the listeners without running `up`.
+   */
+  #trackMouseDrag(move: (e: MouseEvent) => void, up: () => void) {
+    this.#mouseDrag?.abort();
+    const controller = new AbortController();
+    this.#mouseDrag = controller;
+    const opts = { signal: controller.signal };
+    document.addEventListener('mousemove', move, opts);
+    document.addEventListener(
+      'mouseup',
+      () => {
+        controller.abort();
+        if (this.#mouseDrag === controller) this.#mouseDrag = null;
+        up();
+      },
+      opts
+    );
   }
 
   // -------------------------------------------------------------------------

@@ -79,11 +79,8 @@ type ValidationErrors = {
       [class.locked]="isLocked()"
       [class.hovering-connection]="highlightedConnection()"
       (mousedown)="startPan($event)"
-      (mousemove)="pan($event)"
       (wheel)="zoom($event)"
-      (touchstart)="handleTouchStart($event)"
-      (touchmove)="handleTouchMove($event)"
-      (touchend)="handleTouchEnd()">
+      (touchstart)="handleTouchStart($event)">
       <div class="action-panel">
         <button shButton (click)="applyAutolayout()" class="small">
           Autolayout
@@ -163,12 +160,14 @@ type ValidationErrors = {
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     '[attr.aria-keyshortcuts]': 'ariaKeyshortcuts()',
-    '(document:mouseup)': 'onMouseUp($event)',
     '(document:click)': 'onClick($event)',
     '(document:keydown)': 'onDocumentKeyDown($event)',
-    '(document:mousemove)': 'onMouseMove($event)',
-    '(document:touchmove)': 'onTouchMove($event)',
-    '(document:touchend)': 'onDocumentTouchEnd($event)',
+    '(mousemove)': 'onHostMouseMove($event)',
+    '(mouseleave)': 'onHostMouseLeave()',
+    // Touch events target the element the touch started on, so these only see touches begun on the blueprint.
+    '(touchmove)': 'onTouchMove($event)',
+    '(touchend)': 'onDocumentTouchEnd($event)',
+    '(touchcancel)': 'onDocumentTouchEnd($event)',
   },
 })
 export class ShipBlueprint implements AfterViewInit, OnDestroy {
@@ -236,6 +235,10 @@ export class ShipBlueprint implements AfterViewInit, OnDestroy {
   #connections = signal<Connection[]>([]);
   #canvasWidth = signal(0);
   #canvasHeight = signal(0);
+  /** A pan, node drag or connection drag is in progress and needs page-wide mouse tracking. */
+  #mouseGestureActive = computed(() => this.#isDragging() || this.#isNodeDragging() || !!this.draggingConnection());
+  /** Document mousemove/mouseup listeners; only attached while a mouse gesture is active. */
+  #mouseListeners: AbortController | null = null;
 
   canvasRef = viewChild.required<ElementRef<HTMLCanvasElement>>('blueprintCanvas');
   #ctx!: CanvasRenderingContext2D;
@@ -271,6 +274,9 @@ export class ShipBlueprint implements AfterViewInit, OnDestroy {
 
   constructor() {
     if (isPlatformBrowser(this.#platformId)) {
+      // Catches gesture state changed from outside the start/end handlers (e.g. `draggingConnection.set`).
+      effect(() => this.#syncMouseListeners());
+
       effect(() => {
         this.asDots();
         this.panX();
@@ -332,6 +338,43 @@ export class ShipBlueprint implements AfterViewInit, OnDestroy {
     if (this.#resizeObserver) {
       this.#resizeObserver.disconnect();
     }
+    this.#stopMouseListeners();
+  }
+
+  #syncMouseListeners() {
+    if (!this.#mouseGestureActive()) {
+      this.#stopMouseListeners();
+      return;
+    }
+    if (this.#mouseListeners || !isPlatformBrowser(this.#platformId)) return;
+
+    const controller = new AbortController();
+    const opts = { signal: controller.signal };
+    this.#mouseListeners = controller;
+    this.#document.addEventListener('mousemove', (event: MouseEvent) => this.onMouseMove(event), opts);
+    this.#document.addEventListener('mouseup', (event: MouseEvent) => this.onMouseUp(event), opts);
+  }
+
+  #stopMouseListeners() {
+    this.#mouseListeners?.abort();
+    this.#mouseListeners = null;
+  }
+
+  /** Hover tracking over the blueprint while no gesture owns the document listeners. */
+  onHostMouseMove(event: MouseEvent) {
+    if (this.#mouseListeners) return;
+    this.onMouseMove(event);
+  }
+
+  onHostMouseLeave() {
+    if (this.#mouseListeners || this.isLocked()) return;
+    this.highlightedConnection.set(null);
+  }
+
+  /** Touches that started on the blueprint; fingers elsewhere on the page are ignored. */
+  #ownTouches(event: TouchEvent): Touch[] {
+    const host = this.#selfRef.nativeElement as HTMLElement;
+    return Array.from(event.touches).filter((t) => t.target instanceof Node && host.contains(t.target));
   }
 
   onMouseUp(event: MouseEvent) {
@@ -339,6 +382,7 @@ export class ShipBlueprint implements AfterViewInit, OnDestroy {
 
     this.endPan();
     this.endNodeDrag();
+    this.#syncMouseListeners();
   }
 
   onClick(event: MouseEvent) {
@@ -384,10 +428,12 @@ export class ShipBlueprint implements AfterViewInit, OnDestroy {
   onTouchMove(event: TouchEvent) {
     event.preventDefault();
     if (this.isLocked()) return;
+    const touch = this.#ownTouches(event)[0];
+    if (!touch) return;
     if (this.#isNodeDragging()) {
-      this.nodeDrag(event.touches[0]);
+      this.nodeDrag(touch);
     } else if (this.draggingConnection()) {
-      this.updatePathOnMove(event.touches[0]);
+      this.updatePathOnMove(touch);
     } else {
       this.handleTouchMove(event);
     }
@@ -546,6 +592,7 @@ export class ShipBlueprint implements AfterViewInit, OnDestroy {
 
     this.#lastMouseX.set(clientX);
     this.#lastMouseY.set(clientY);
+    if (event instanceof MouseEvent) this.#syncMouseListeners();
   }
 
   endNodeDrag() {
@@ -609,6 +656,7 @@ export class ShipBlueprint implements AfterViewInit, OnDestroy {
     }
 
     this.updatePathOnMove(event);
+    this.#syncMouseListeners();
   }
 
   endPortDrag(_: MouseEvent, toNodeId: string, toPortId: string) {
@@ -666,6 +714,7 @@ export class ShipBlueprint implements AfterViewInit, OnDestroy {
   /** Abort an in-progress connection drag, discarding the pending link. */
   cancelPortDrag() {
     this.draggingConnection.set(null);
+    this.#syncMouseListeners();
   }
 
   updatePathOnMove(event: MouseEvent | Touch) {
@@ -720,6 +769,7 @@ export class ShipBlueprint implements AfterViewInit, OnDestroy {
     this.#isDragging.set(true);
     this.#lastMouseX.set(event.clientX);
     this.#lastMouseY.set(event.clientY);
+    this.#syncMouseListeners();
   }
 
   endPan() {
@@ -758,36 +808,38 @@ export class ShipBlueprint implements AfterViewInit, OnDestroy {
 
     event.preventDefault();
 
-    if (event.touches.length === 1) {
+    const touches = this.#ownTouches(event);
+    if (touches.length === 1) {
       this.#isDragging.set(true);
-      this.#lastMouseX.set(event.touches[0].clientX);
-      this.#lastMouseY.set(event.touches[0].clientY);
-    } else if (event.touches.length === 2) {
+      this.#lastMouseX.set(touches[0].clientX);
+      this.#lastMouseY.set(touches[0].clientY);
+    } else if (touches.length === 2) {
       this.#isDragging.set(false);
-      this.#initialPinchDistance.set(this.#getDistance(event.touches[0], event.touches[1]));
+      this.#initialPinchDistance.set(this.#getDistance(touches[0], touches[1]));
     }
   }
 
   handleTouchMove(event: TouchEvent) {
     event.preventDefault();
 
-    if (event.touches.length === 1 && this.#isDragging()) {
-      const dx = event.touches[0].clientX - this.#lastMouseX();
-      const dy = event.touches[0].clientY - this.#lastMouseY();
+    const touches = this.#ownTouches(event);
+    if (touches.length === 1 && this.#isDragging()) {
+      const dx = touches[0].clientX - this.#lastMouseX();
+      const dy = touches[0].clientY - this.#lastMouseY();
 
       this.panX.update((x) => x + dx);
       this.panY.update((y) => y + dy);
 
-      this.#lastMouseX.set(event.touches[0].clientX);
-      this.#lastMouseY.set(event.touches[0].clientY);
-    } else if (event.touches.length === 2) {
-      const newPinchDistance = this.#getDistance(event.touches[0], event.touches[1]);
+      this.#lastMouseX.set(touches[0].clientX);
+      this.#lastMouseY.set(touches[0].clientY);
+    } else if (touches.length === 2) {
+      const newPinchDistance = this.#getDistance(touches[0], touches[1]);
       const pinchRatio = newPinchDistance / this.#initialPinchDistance();
       const oldZoom = this.zoomLevel();
       const newZoom = this.#clamp(oldZoom * pinchRatio, this.#MIN_ZOOM, this.#MAX_ZOOM);
 
-      const pinchCenterX = (event.touches[0].clientX + event.touches[1].clientX) / 2;
-      const pinchCenterY = (event.touches[0].clientY + event.touches[1].clientY) / 2;
+      const pinchCenterX = (touches[0].clientX + touches[1].clientX) / 2;
+      const pinchCenterY = (touches[0].clientY + touches[1].clientY) / 2;
 
       const panRatio = newZoom / oldZoom;
       const newPanX = pinchCenterX - (pinchCenterX - this.panX()) * panRatio;
