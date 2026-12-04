@@ -107,7 +107,14 @@
     "folder",
     "chart-bar",
     "gear",
-    "circle"
+    "circle",
+    "arrows-down-up",
+    "file",
+    "folder-open",
+    "list-magnifying-glass",
+    "lightbulb",
+    "code-block",
+    "table"
   ],
   "exports": {
     ".": {
