@@ -4,8 +4,7 @@
   "version": "0.27.2",
   "peerDependencies": {
     "@angular/common": ">=20",
-    "@angular/core": ">=20",
-    "@modelcontextprotocol/sdk": ">=1.25"
+    "@angular/core": ">=20"
   },
   "homepage": "https://shipui.com",
   "repository": {
