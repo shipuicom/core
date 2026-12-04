@@ -33,7 +33,7 @@ export class ShipFileUpload {
   inputRef = viewChild.required<ElementRef<HTMLInputElement>>('input');
   filesOver = signal(false);
   /** Allows selecting more than one file when `true`. */
-  multiple = input<boolean, boolean | string>(false, { transform: booleanAttribute });
+  multiple = input<boolean, boolean | string | null | undefined>(false, { transform: booleanAttribute });
   /** Accepted file types, forwarded to the input's `accept` attribute. */
   accept = input<string | null>(null);
   /** Prompt text shown when no files are selected. Two-way bindable. */
