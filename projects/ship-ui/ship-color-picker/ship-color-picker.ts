@@ -268,6 +268,9 @@ export class ShipColorPicker {
 
   ngOnDestroy() {
     this.#resizeObserver?.disconnect();
+    this.#destroyController.abort();
+    this.#dragController?.abort();
+    this.#dragController = null;
   }
 
   #updateMarkerFromColor(rgba: [R, G, B, A?]) {
@@ -390,35 +393,67 @@ export class ShipColorPicker {
     }
   }
 
+  /** Aborted on destroy; removes the canvas listeners and any in-flight drag listeners. */
+  #destroyController = new AbortController();
+  /** Document move/end listeners of the current drag; only present while dragging. */
+  #dragController: AbortController | null = null;
+
   #initCanvasEvents() {
     const data = this.#canvasData();
     if (!data) return;
     const { canvas } = data;
+    const signal = this.#destroyController.signal;
 
-    canvas.addEventListener('mousedown', (event) => {
-      this.isDragging.set(true);
-      this.#updateColorAndMarker(event);
-    });
+    canvas.addEventListener(
+      'mousedown',
+      (event) => {
+        this.#startDrag('mouse');
+        this.#updateColorAndMarker(event);
+      },
+      { signal }
+    );
 
-    this.#document.addEventListener('mousemove', (event) => {
-      if (this.isDragging()) {
-        event.preventDefault();
-        this.#updateColorAndMarker(event, true);
-      }
-    });
+    canvas.addEventListener('touchstart', () => this.#startDrag('touch'), { signal });
+  }
 
-    this.#document.addEventListener('mouseup', () => this.isDragging.set(false));
+  #startDrag(kind: 'mouse' | 'touch') {
+    this.#endDrag();
+    this.isDragging.set(true);
 
-    canvas.addEventListener('touchstart', (_) => this.isDragging.set(true));
-    this.#document.addEventListener('touchmove', (event) => {
-      if (this.isDragging()) {
-        event.preventDefault();
-        this.#updateColorAndMarker(event.touches[0], true);
-      }
-    });
+    const controller = new AbortController();
+    this.#dragController = controller;
+    const opts = { signal: controller.signal };
+    const end = () => this.#endDrag();
 
-    this.#document.addEventListener('touchend', () => this.isDragging.set(false));
-    this.#document.addEventListener('touchcancel', () => this.isDragging.set(false));
+    if (kind === 'mouse') {
+      this.#document.addEventListener(
+        'mousemove',
+        (event) => {
+          event.preventDefault();
+          this.#updateColorAndMarker(event, true);
+        },
+        opts
+      );
+      this.#document.addEventListener('mouseup', end, opts);
+    } else {
+      // Non-passive so preventDefault stops the page scrolling while dragging.
+      this.#document.addEventListener(
+        'touchmove',
+        (event) => {
+          event.preventDefault();
+          this.#updateColorAndMarker(event.touches[0], true);
+        },
+        { ...opts, passive: false }
+      );
+      this.#document.addEventListener('touchend', end, opts);
+      this.#document.addEventListener('touchcancel', end, opts);
+    }
+  }
+
+  #endDrag() {
+    this.#dragController?.abort();
+    this.#dragController = null;
+    this.isDragging.set(false);
   }
 
   #setCanvasSize() {

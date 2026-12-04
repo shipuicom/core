@@ -1,4 +1,4 @@
-import { describe, beforeEach, it, expect, vi } from 'vitest';
+import { describe, beforeEach, afterEach, it, expect, vi } from 'vitest';
 import { Component, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ShipColorPicker } from './ship-color-picker';
@@ -61,6 +61,32 @@ class TestHostComponent {
   }
 }
 
+
+/** Records document listeners; a listener counts as live until removed or its signal aborts. */
+function trackDocumentListeners() {
+  const added: { type: string; options: AddEventListenerOptions | undefined }[] = [];
+  const removed: string[] = [];
+  const add = vi.spyOn(document, 'addEventListener').mockImplementation(function (this: Document, type: string, listener: any, options?: any) {
+    added.push({ type, options: typeof options === 'object' ? options : undefined });
+    return EventTarget.prototype.addEventListener.call(this, type, listener, options);
+  } as any);
+  const remove = vi.spyOn(document, 'removeEventListener').mockImplementation(function (this: Document, type: string, listener: any, options?: any) {
+    removed.push(type);
+    return EventTarget.prototype.removeEventListener.call(this, type, listener, options);
+  } as any);
+  return {
+    added,
+    live: (types: string[]) =>
+      added.filter((l) => types.includes(l.type) && !l.options?.signal?.aborted && !removed.includes(l.type)).map((l) => l.type),
+    restore: () => {
+      add.mockRestore();
+      remove.mockRestore();
+    },
+  };
+}
+
+const DRAG_TYPES = ['mousemove', 'mouseup', 'touchmove', 'touchend', 'touchcancel'];
+
 describe('ShipColorPicker & ShipColorPickerInput', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
@@ -99,6 +125,58 @@ describe('ShipColorPicker & ShipColorPickerInput', () => {
       expect(emitted).toBeTruthy();
       expect(emitted.hex).toBe('#00ff00');
       expect(emitted.alpha).toBe(0.5);
+    });
+
+    describe('document drag listeners', () => {
+      let tracker: ReturnType<typeof trackDocumentListeners>;
+
+      beforeEach(() => {
+        tracker = trackDocumentListeners();
+      });
+
+      afterEach(() => tracker.restore());
+
+      it('adds no document listeners until a drag starts and removes them on release', () => {
+        const fixture = TestBed.createComponent(ShipColorPicker);
+        fixture.detectChanges();
+        expect(tracker.live(DRAG_TYPES)).toEqual([]);
+
+        const canvas: HTMLCanvasElement = fixture.nativeElement.querySelector('canvas');
+        canvas.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+        expect(fixture.componentInstance.isDragging()).toBe(true);
+        expect(tracker.live(DRAG_TYPES).sort()).toEqual(['mousemove', 'mouseup']);
+
+        document.dispatchEvent(new MouseEvent('mouseup'));
+        expect(fixture.componentInstance.isDragging()).toBe(false);
+        expect(tracker.live(DRAG_TYPES)).toEqual([]);
+        fixture.destroy();
+      });
+
+      it('registers touchmove as non-passive so the page does not scroll while dragging', () => {
+        const fixture = TestBed.createComponent(ShipColorPicker);
+        fixture.detectChanges();
+
+        const canvas: HTMLCanvasElement = fixture.nativeElement.querySelector('canvas');
+        canvas.dispatchEvent(new Event('touchstart'));
+        const touchmove = tracker.added.find((l) => l.type === 'touchmove');
+        expect(touchmove?.options?.passive).toBe(false);
+
+        document.dispatchEvent(new Event('touchend'));
+        expect(tracker.live(DRAG_TYPES)).toEqual([]);
+        fixture.destroy();
+      });
+
+      it('drops in-flight drag listeners on destroy', () => {
+        const fixture = TestBed.createComponent(ShipColorPicker);
+        fixture.detectChanges();
+
+        const canvas: HTMLCanvasElement = fixture.nativeElement.querySelector('canvas');
+        canvas.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+        expect(tracker.live(DRAG_TYPES).length).toBe(2);
+
+        fixture.destroy();
+        expect(tracker.live(DRAG_TYPES)).toEqual([]);
+      });
     });
   });
 

@@ -1,4 +1,4 @@
-import { describe, beforeEach, it, expect, vi } from 'vitest';
+import { describe, beforeEach, afterEach, it, expect, vi } from 'vitest';
 import { Component, signal, viewChild } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ShipBlueprint, BlueprintNode } from './ship-blueprint';
@@ -39,6 +39,28 @@ const createMockMouseEvent = (type: string, clientX: number, clientY: number) =>
   Object.defineProperty(event, 'clientX', { value: clientX });
   Object.defineProperty(event, 'clientY', { value: clientY });
   return event;
+};
+
+
+/** Records document listeners; a listener counts as live until its signal aborts. */
+function trackDocumentListeners() {
+  const added: { type: string; options: AddEventListenerOptions | undefined }[] = [];
+  const add = vi.spyOn(document, 'addEventListener').mockImplementation(function (this: Document, type: string, listener: any, options?: any) {
+    added.push({ type, options: typeof options === 'object' ? options : undefined });
+    return EventTarget.prototype.addEventListener.call(this, type, listener, options);
+  } as any);
+  return {
+    live: (types: string[]) => added.filter((l) => types.includes(l.type) && !l.options?.signal?.aborted).map((l) => l.type),
+    restore: () => add.mockRestore(),
+  };
+}
+
+const GESTURE_TYPES = ['mousemove', 'mouseup', 'touchmove', 'touchend', 'touchcancel'];
+
+const touchEvent = (type: string, touches: { target: EventTarget; clientX: number; clientY: number }[]) => {
+  const event = new Event(type, { bubbles: true, cancelable: true });
+  Object.defineProperty(event, 'touches', { value: touches });
+  return event as TouchEvent;
 };
 
 @Component({
@@ -240,5 +262,110 @@ describe('ShipBlueprint', () => {
     fixture.detectChanges();
 
     expect(comp.draggingConnection()).toBeNull();
+  });
+  describe('document listeners', () => {
+    let tracker: ReturnType<typeof trackDocumentListeners>;
+
+    beforeEach(() => {
+      tracker = trackDocumentListeners();
+    });
+
+    afterEach(() => tracker.restore());
+
+    it('adds no page-wide move or touch listeners on creation', () => {
+      const fresh = TestBed.createComponent(TestHostComponent);
+      fresh.detectChanges();
+      expect(tracker.live(GESTURE_TYPES)).toEqual([]);
+      fresh.destroy();
+    });
+
+    it('tracks the mouse on the document only while panning', () => {
+      expect(tracker.live(GESTURE_TYPES)).toEqual([]);
+
+      const container = fixture.nativeElement.querySelector('.canvas-container');
+      container.dispatchEvent(createMockMouseEvent('mousedown', 200, 200));
+      expect(tracker.live(GESTURE_TYPES).sort()).toEqual(['mousemove', 'mouseup']);
+
+      document.dispatchEvent(createMockMouseEvent('mousemove', 230, 240));
+      expect(comp.panX()).toBe(30);
+      expect(comp.panY()).toBe(40);
+
+      document.dispatchEvent(createMockMouseEvent('mouseup', 230, 240));
+      expect(tracker.live(GESTURE_TYPES)).toEqual([]);
+
+      document.dispatchEvent(createMockMouseEvent('mousemove', 300, 300));
+      expect(comp.panX()).toBe(30);
+    });
+
+    it('keeps tracking during a connection drag until it is cancelled', () => {
+      comp.startPortDrag(new MouseEvent('click'), 'node-1', 'out-1');
+      expect(tracker.live(GESTURE_TYPES).sort()).toEqual(['mousemove', 'mouseup']);
+
+      document.dispatchEvent(createMockMouseEvent('mouseup', 0, 0));
+      expect(tracker.live(GESTURE_TYPES).length).toBe(2);
+
+      comp.cancelPortDrag();
+      expect(tracker.live(GESTURE_TYPES)).toEqual([]);
+    });
+
+    it('drops gesture listeners on destroy', () => {
+      comp.startPan(createMockMouseEvent('mousedown', 0, 0));
+      expect(tracker.live(GESTURE_TYPES).length).toBe(2);
+
+      fixture.destroy();
+      expect(tracker.live(GESTURE_TYPES)).toEqual([]);
+    });
+
+    it('ignores touches that started outside the blueprint', () => {
+      const outside = document.createElement('div');
+      document.body.appendChild(outside);
+      const container = fixture.nativeElement.querySelector('.canvas-container');
+
+      // A pinch elsewhere on the page never reaches the blueprint.
+      document.dispatchEvent(
+        touchEvent('touchmove', [
+          { target: outside, clientX: 0, clientY: 0 },
+          { target: outside, clientX: 300, clientY: 300 },
+        ])
+      );
+      expect(comp.zoomLevel()).toBe(1);
+
+      // One finger on the blueprint plus one elsewhere is a pan, not a pinch.
+      container.dispatchEvent(
+        touchEvent('touchstart', [
+          { target: container, clientX: 100, clientY: 100 },
+          { target: outside, clientX: 300, clientY: 300 },
+        ])
+      );
+      container.dispatchEvent(
+        touchEvent('touchmove', [
+          { target: container, clientX: 110, clientY: 120 },
+          { target: outside, clientX: 400, clientY: 400 },
+        ])
+      );
+      expect(comp.zoomLevel()).toBe(1);
+      expect(comp.panX()).toBe(10);
+      expect(comp.panY()).toBe(20);
+
+      outside.remove();
+    });
+
+    it('pinch-zooms with two touches on the blueprint', () => {
+      const container = fixture.nativeElement.querySelector('.canvas-container');
+      container.dispatchEvent(
+        touchEvent('touchstart', [
+          { target: container, clientX: 100, clientY: 100 },
+          { target: container, clientX: 200, clientY: 100 },
+        ])
+      );
+      container.dispatchEvent(
+        touchEvent('touchmove', [
+          { target: container, clientX: 90, clientY: 100 },
+          { target: container, clientX: 210, clientY: 100 },
+        ])
+      );
+      expect(comp.zoomLevel()).toBeGreaterThan(1);
+      expect(tracker.live(GESTURE_TYPES)).toEqual([]);
+    });
   });
 });

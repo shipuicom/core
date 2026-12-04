@@ -1,6 +1,6 @@
 import { Component, TemplateRef, computed, input, signal, viewChild } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { matchSheetSelectOption, sheetSelectExtension } from './cells/sheet-select';
 import { sheetRangeToTsv } from './core/sheet-clipboard';
 import { SheetCellContext, SheetCellEditor, SheetCellEditorApi, SheetCellExtension } from './core/sheet-extensions';
@@ -937,5 +937,56 @@ describe('ShipSpreadsheet composer', () => {
       fixture.detectChanges();
       expect(fixture.nativeElement.querySelector('.shs-fill-handle')).toBeNull();
     });
+  });
+});
+
+describe('ShipSpreadsheet drag listeners', () => {
+  let fixture: ComponentFixture<Host>;
+  let grid: ShipSpreadsheet;
+  const added: { type: string; options: AddEventListenerOptions | undefined }[] = [];
+  const live = () =>
+    added.filter((l) => (l.type === 'mousemove' || l.type === 'mouseup') && !l.options?.signal?.aborted).map((l) => l.type);
+
+  beforeAll(() => {
+    if (typeof HTMLElement !== 'undefined') {
+      HTMLElement.prototype.showPopover ??= () => {};
+      HTMLElement.prototype.hidePopover ??= () => {};
+    }
+  });
+
+  beforeEach(async () => {
+    added.length = 0;
+    vi.spyOn(document, 'addEventListener').mockImplementation(function (this: Document, type: string, listener: any, options?: any) {
+      added.push({ type, options: typeof options === 'object' ? options : undefined });
+      return EventTarget.prototype.addEventListener.call(this, type, listener, options);
+    } as any);
+    await TestBed.configureTestingModule({ imports: [Host] }).compileComponents();
+    fixture = TestBed.createComponent(Host);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    grid = fixture.componentInstance.grid();
+  });
+
+  afterEach(() => vi.restoreAllMocks());
+
+  const fillDown = () => grid.onFillMouseDown(new MouseEvent('mousedown', { button: 0, cancelable: true }));
+
+  it('listens on the document only for the length of a fill drag', () => {
+    expect(live()).toEqual([]);
+    fillDown();
+    expect(grid.fillDrag()).not.toBeNull();
+    expect(live().sort()).toEqual(['mousemove', 'mouseup']);
+
+    document.dispatchEvent(new MouseEvent('mouseup'));
+    expect(grid.fillDrag()).toBeNull();
+    expect(live()).toEqual([]);
+  });
+
+  it('drops an in-flight drag on destroy without applying it', () => {
+    fillDown();
+    expect(live().length).toBe(2);
+
+    fixture.destroy();
+    expect(live()).toEqual([]);
   });
 });

@@ -59,14 +59,45 @@ export function parseSortByColumn(value: string | null | undefined): ShipSortCha
   return value.startsWith('-') ? { key: value.slice(1), direction: 'desc' } : { key: value, direction: 'asc' };
 }
 
+/**
+ * Tracks a pointer drag that started on `handle`. The pointer is captured so move/up events keep
+ * arriving at the handle wherever the pointer goes; where capture is unavailable the listeners fall
+ * back to the document. All listeners exist only for the duration of the drag.
+ */
+function trackPointerDrag(
+  handle: HTMLElement,
+  event: PointerEvent,
+  onMove: (event: PointerEvent) => void,
+  onEnd: () => void
+): AbortController {
+  const controller = new AbortController();
+  const opts = { signal: controller.signal };
+  let target: HTMLElement | Document = handle;
+
+  try {
+    handle.setPointerCapture(event.pointerId);
+  } catch {
+    target = handle.ownerDocument;
+  }
+
+  const end = () => {
+    controller.abort();
+    onEnd();
+  };
+
+  target.addEventListener('pointermove', onMove as EventListener, opts);
+  target.addEventListener('pointerup', end, opts);
+  target.addEventListener('pointercancel', end, opts);
+  if (target === handle) handle.addEventListener('lostpointercapture', end, opts);
+
+  return controller;
+}
+
 @Directive({
   selector: '[shResize]',
   host: {
     '[class.resizing]': 'resizingClass()',
     '(keydown)': 'onKeyDown($event)',
-    '(document:mousemove)': 'onMouseMove($event)',
-    '(document:mouseup)': 'onMouseUp($event)',
-    '(document:click)': 'onClick($event)',
   },
 })
 export class ShipResize {
@@ -89,7 +120,8 @@ export class ShipResize {
   #startX!: number;
   #startWidth!: number;
   #resizing = false;
-  #animationFrameRequest: number | null = null; 
+  #animationFrameRequest: number | null = null;
+  #drag: AbortController | null = null;
 
   constructor() {
     effect(() => {
@@ -135,7 +167,7 @@ export class ShipResize {
       const resizer = this.#renderer.createElement('div');
       this.#renderer.addClass(resizer, 'sh-resizer');
       this.#renderer.appendChild(hostEl, resizer);
-      this.#renderer.listen(resizer, 'mousedown', this.#onMouseDown.bind(this));
+      this.#renderer.listen(resizer, 'pointerdown', (event: PointerEvent) => this.#onPointerDown(event, resizer));
 
       if (!hostEl.hasAttribute('role')) {
         this.#renderer.setAttribute(hostEl, 'role', 'columnheader');
@@ -205,13 +237,8 @@ export class ShipResize {
     }
   }
 
-  onMouseMove(event: MouseEvent) {
-    if (!this.#resizing) return;
-
-    this.#scheduleResize(event);
-  }
-
-  onMouseUp(event: MouseEvent) {
+  #endResize() {
+    this.#drag = null;
     if (this.#resizing) {
       this.#resizing = false;
       this.resizingClass.set(false);
@@ -228,22 +255,18 @@ export class ShipResize {
     }
   }
 
-  onClick(event: MouseEvent) {
-    if (this.#resizing) {
-      event.stopPropagation();
-    }
-  }
-
-  #onMouseDown(event: MouseEvent) {
+  #onPointerDown(event: PointerEvent, handle: HTMLElement) {
     event.stopPropagation();
 
-    if (!this.resizable()) return;
+    if (!this.resizable() || event.button !== 0) return;
 
     this.#table.resizing.set(true);
     this.#resizing = true;
     this.resizingClass.set(true);
     this.#startX = event.pageX;
     this.#startWidth = this.#el.nativeElement.offsetWidth;
+    this.#drag?.abort();
+    this.#drag = trackPointerDrag(handle, event, (e) => this.#scheduleResize(e), () => this.#endResize());
   }
 
   #scheduleResize(event: MouseEvent) {
@@ -269,6 +292,8 @@ export class ShipResize {
   }
 
   ngOnDestroy() {
+    this.#drag?.abort();
+    this.#drag = null;
     if (this.#animationFrameRequest !== null) {
       cancelAnimationFrame(this.#animationFrameRequest);
     }
@@ -281,9 +306,6 @@ export class ShipResize {
   host: {
     '[class.resizing]': 'resizingClass()',
     '(keydown)': 'onKeyDown($event)',
-    '(document:mousemove)': 'onMouseMove($event)',
-    '(document:mouseup)': 'onMouseUp($event)',
-    '(document:click)': 'onClick($event)',
   },
 })
 export class ShipRowResize {
@@ -305,6 +327,7 @@ export class ShipRowResize {
   #startHeight!: number;
   #resizing = false;
   #animationFrameRequest: number | null = null;
+  #drag: AbortController | null = null;
 
   constructor() {
     effect(() => {
@@ -345,7 +368,7 @@ export class ShipRowResize {
       const resizer = this.#renderer.createElement('div');
       this.#renderer.addClass(resizer, 'sh-row-resizer');
       this.#renderer.appendChild(hostEl, resizer);
-      this.#renderer.listen(resizer, 'mousedown', this.#onMouseDown.bind(this));
+      this.#renderer.listen(resizer, 'pointerdown', (event: PointerEvent) => this.#onPointerDown(event, resizer));
       // Keep drag-end clicks on the handle from reaching row-level click handlers
       this.#renderer.listen(resizer, 'click', (event: MouseEvent) => event.stopPropagation());
 
@@ -391,13 +414,8 @@ export class ShipRowResize {
     }
   }
 
-  onMouseMove(event: MouseEvent) {
-    if (!this.#resizing) return;
-
-    this.#scheduleResize(event);
-  }
-
-  onMouseUp(event: MouseEvent) {
+  #endResize() {
+    this.#drag = null;
     if (this.#resizing) {
       this.#resizing = false;
       this.resizingClass.set(false);
@@ -414,22 +432,18 @@ export class ShipRowResize {
     }
   }
 
-  onClick(event: MouseEvent) {
-    if (this.#resizing) {
-      event.stopPropagation();
-    }
-  }
-
-  #onMouseDown(event: MouseEvent) {
+  #onPointerDown(event: PointerEvent, handle: HTMLElement) {
     event.stopPropagation();
 
-    if (!this.resizable()) return;
+    if (!this.resizable() || event.button !== 0) return;
 
     this.#table.resizing.set(true);
     this.#resizing = true;
     this.resizingClass.set(true);
     this.#startY = event.pageY;
     this.#startHeight = this.#el.nativeElement.offsetHeight;
+    this.#drag?.abort();
+    this.#drag = trackPointerDrag(handle, event, (e) => this.#scheduleResize(e), () => this.#endResize());
   }
 
   #scheduleResize(event: MouseEvent) {
@@ -459,6 +473,8 @@ export class ShipRowResize {
   }
 
   ngOnDestroy() {
+    this.#drag?.abort();
+    this.#drag = null;
     if (this.#animationFrameRequest !== null) {
       cancelAnimationFrame(this.#animationFrameRequest);
     }
