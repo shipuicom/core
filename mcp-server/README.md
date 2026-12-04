@@ -5,6 +5,8 @@ The ShipUI MCP server, published as the `ship-mcp` bin of `@ship-ui/core`.
 - `bun run mcp:update` regenerates the data (`scan.ts` → `components.json`, `examples.json`, `ship-config.json`, `icons.json`).
 - `bun run mcp:prep` regenerates the data and bundles the server into `projects/ship-ui/bin/mcp/index.js`.
 - `bun run mcp:smoke` starts the bundled server and checks its tools (CI runs it on the in-repo build and on `dist/ship-ui`).
+- `bun run mcp:smoke:http` does the same over Streamable HTTP (`ship-mcp --http`); see `docs/hosted-mcp.md`.
+- `bun run mcp:start:http` runs the server from source in HTTP mode.
 - `bun run mcp:start` runs the server from source.
 
 ## Tools

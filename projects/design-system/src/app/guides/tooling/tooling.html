@@ -1,5 +1,5 @@
 <h1>Developer tools</h1>
-<!-- @keywords: mcp, model context protocol, ai, agents, cursor, claude, claude code, codex, copilot, antigravity, agents.md, validate, lint, ship-lint, ship-ai, snippets, vscode, cli, ship-fg, ship-styles, ship-migrate, ship-mcp, icon font -->
+<!-- @keywords: mcp, model context protocol, ai, agents, cursor, claude, claude code, codex, copilot, antigravity, agents.md, llms.txt, llms-full.txt, validate, lint, ship-lint, ship-ai, snippets, vscode, cli, ship-fg, ship-styles, ship-migrate, ship-mcp, icon font -->
 <p class="lead">
   The package ships an MCP server so AI agents know the components, a checker for the templates they write, editor
   snippets for every component, and command-line tools.
@@ -77,6 +77,17 @@
       <code>&lt;sh-icon prefix&gt;</code> before the input, <code>sh-chat</code> puts <code>sh-chip</code>s under the
       bubble. <code>get_component_details</code> lists them, along with marker attributes a component looks for on its
       children, like <code>sort-handle</code> in a sortable list.
+    </p>
+  </section>
+
+  <section>
+    <h4>llms.txt</h4>
+    <p>
+      For AI tools without MCP, the docs site serves <a href="/llms.txt">/llms.txt</a>, an index of every guide and
+      component page in the <a href="https://llmstxt.org" target="_blank" rel="noopener">llms.txt</a> format, and
+      <a href="/llms-full.txt">/llms-full.txt</a>, the whole reference in one file: every component's import, selector,
+      inputs, outputs, slots, CSS variables and an example, plus the setup, icon, design token and migration guides.
+      Both are generated from the same data as the MCP server, so they match the current release.
     </p>
   </section>
 

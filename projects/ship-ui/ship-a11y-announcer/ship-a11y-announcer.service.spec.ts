@@ -54,6 +54,14 @@ describe('ShipA11yAnnouncerService', () => {
     expect(region('polite')!.textContent).toBe('three');
   });
 
+  it('a polite message does not cancel a pending assertive one', () => {
+    service.announce('Save failed', 'assertive');
+    service.announce('Draft kept', 'polite');
+    vi.advanceTimersByTime(100);
+    expect(region('assertive')!.textContent).toBe('Save failed');
+    expect(region('polite')!.textContent).toBe('Draft kept');
+  });
+
   it('clear() empties regions and cancels pending announcements', () => {
     service.announce('stale');
     service.clear();

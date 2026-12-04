@@ -16,6 +16,9 @@
   describes `<sh-icon>` (it described `<i class="ph">`) and points at it, as do the `ship-ai init` rules.
 - `validate_template` and `ship-lint` warn about static `<sh-icon>` names Phosphor doesn't have, which ship-fg leaves
   out of the font.
+- `ship-mcp --http [--port 3333] [--host 0.0.0.0]`: the MCP server over stateless Streamable HTTP (`POST /mcp`,
+  `GET /health`, CORS, body and per-IP rate limits) for hosting it as a remote server; stdio stays the default.
+  `Dockerfile.mcp` builds a container for it (see `docs/hosted-mcp.md`).
 
 ### Changed
 
@@ -24,10 +27,20 @@
 
 ### Fixed
 
+- `[shTooltip]` is keyboard and screen-reader accessible: opens on `:focus-visible` focus, closes on blur and Escape
+  (Escape still propagates), and the wrapper (`role="tooltip"`, stable id) is linked via `aria-describedby` while open.
+  Consumer `aria-describedby` ids are preserved; no description is added when the tooltip already is the host's label.
 - Boolean inputs accept a bare attribute (`<sh-file-upload multiple>`, `<sh-video loop>`) instead of reading `''` as
   `false`: select, spreadsheet, video (+ controls, playlist), toggle-card, menu, view-transition, file-upload, code,
   editor (+ image resize, collab), color-picker. A static `="false"` now reads as `false` too (it was truthy).
   `sh-file-upload` no longer renders `multiple="false"` on its native input, and its `multiple` still accepts `null`.
+- Toasts (`sh-alert-container` / `ShipAlertService`): each type gets its own icon and colour again (the type was bound
+  to `class`, not `color`, so every toast showed the question icon). Toasts are announced once, through the announcer
+  (assertive for `error`/`warn`, polite otherwise), instead of twice. `removeAlert()` plays the exit animation before
+  removing the toast, or removes it at once under `prefers-reduced-motion`. The close icon is a `<button>` labelled
+  "Dismiss", so keyboards can reach it. Toasts are tracked by id, so a new toast no longer re-renders the others.
+  New `sh-alert` input `live` (default `true`) turns its `alert`/`status` role off.
+- `ShipA11yAnnouncerService`: a polite message no longer cancels an assertive one still waiting to be read.
 
 ## 0.27.2
 

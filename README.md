@@ -171,6 +171,12 @@ To add it by hand, the command is `npx -y -p @ship-ui/core ship-mcp`:
   }
   ```
 
+`ship-mcp --http --port 3333` serves the same server over Streamable HTTP (`POST /mcp`, `GET /health`), so it can be hosted and added by URL, e.g. `claude mcp add --transport http ship-ui https://<your-host>/mcp`. `Dockerfile.mcp` builds a container for it. See [docs/hosted-mcp.md](docs/hosted-mcp.md).
+
+### llms.txt
+
+For AI tools without MCP, the docs site serves [docs.shipui.com/llms.txt](https://docs.shipui.com/llms.txt), an index of every guide and component page in the [llms.txt](https://llmstxt.org) format, and [docs.shipui.com/llms-full.txt](https://docs.shipui.com/llms-full.txt) with every component's import, selector, inputs, outputs, slots, CSS variables and an example in one file. Both are generated from the same data as the MCP server.
+
 ### Checking templates
 
 `validate_template` (MCP) and `ship-lint` (CLI) check Angular templates for unknown `sh-*` elements and `sh*` directives, unknown or removed inputs, values outside an input's options, missing required inputs, two-way bindings on non-model inputs, and ShipUI classes missing from `imports`. They also warn about `<sh-icon>` names Phosphor doesn't have. `ship-lint` exits with 1 on errors, so it can run in CI:

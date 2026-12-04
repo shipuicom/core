@@ -43,3 +43,6 @@ jobs:
 
       - name: Smoke test the bundled server
         run: bun run mcp:smoke
+
+      - name: Smoke test the bundled server over HTTP
+        run: bun run mcp:smoke:http
