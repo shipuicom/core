@@ -7,8 +7,17 @@ on:
   # manual trigger — e.g. to re-run a deploy missed during a GitHub Actions outage
   workflow_dispatch:
 
+# One release at a time: a second push waits for the first publish instead of racing it.
+concurrency:
+  group: npm-publish
+  cancel-in-progress: false
+
 jobs:
+  checks:
+    uses: ./.github/workflows/ci.yml
+
   build-and-deploy:
+    needs: checks
     runs-on: ubuntu-latest
     permissions:
       contents: read
