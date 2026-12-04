@@ -54,6 +54,9 @@ jobs:
       - name: Smoke test the packaged MCP server
         run: bun mcp-server/smoke.ts dist/ship-ui/bin/mcp/index.js
 
+      - name: Smoke test the packaged MCP server over HTTP
+        run: bun mcp-server/smoke-http.ts dist/ship-ui/bin/mcp/index.js
+
   docs:
     name: Docs typecheck
     runs-on: ubuntu-latest

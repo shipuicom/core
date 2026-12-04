@@ -13,6 +13,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { formatReport, validateTemplate } from '../projects/ship-ui/bin/src/validate-template';
+import { parseCliArgs, startHttpServer } from './http';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -559,19 +560,27 @@ function componentPrefixList(components: ComponentData[]): string {
     .join('\n');
 }
 
-const server = new Server(
-  {
-    name: 'ship-ui-mcp',
-    version: PACKAGE_VERSION,
-  },
-  {
-    capabilities: {
-      resources: {},
-      tools: {},
-      prompts: {},
-    },
-  }
-);
+/**
+ * Handlers are recorded here, then applied to a fresh `Server` by `createServer()`. A server can only be connected
+ * to one transport, and stateless Streamable HTTP needs a new server + transport per request, so the handlers below
+ * register against this recorder rather than a single instance.
+ */
+const registrations: ((target: Server) => void)[] = [];
+const server = {
+  setRequestHandler: ((schema, handler) => {
+    registrations.push((target) => target.setRequestHandler(schema, handler));
+  }) as Server['setRequestHandler'],
+};
+
+/** A fully configured ShipUI MCP server (tools, resources, prompts), not yet connected to a transport. */
+export function createServer(): Server {
+  const instance = new Server(
+    { name: 'ship-ui-mcp', version: PACKAGE_VERSION },
+    { capabilities: { resources: {}, tools: {}, prompts: {} } }
+  );
+  for (const register of registrations) register(instance);
+  return instance;
+}
 
 /**
  * Resources: Each component is a resource.
@@ -1418,6 +1427,10 @@ Rules:
   throw new Error(`Prompt ${name} not found`);
 });
 
-const transport = new StdioServerTransport();
-await server.connect(transport);
-console.error('ShipUI MCP Server running on stdio');
+const cli = parseCliArgs(process.argv.slice(2));
+if (cli.http) {
+  await startHttpServer(createServer, { port: cli.port, host: cli.host, version: PACKAGE_VERSION });
+} else {
+  await createServer().connect(new StdioServerTransport());
+  console.error('ShipUI MCP Server running on stdio');
+}
