@@ -1,0 +1,9 @@
+# BuildKit picks this up for Dockerfile.mcp only.
+node_modules
+**/node_modules
+dist
+.angular
+.git
+.claude
+.github
+*.log
