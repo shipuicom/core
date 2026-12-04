@@ -22,6 +22,7 @@ type Timeout = ReturnType<typeof setTimeout>;
 
   host: {
     role: 'tooltip',
+    '[attr.id]': 'tooltipId()',
     '[attr.popover]': '"manual"',
     '[style.position-anchor]': 'positionAnchorName()',
     '[class.below]': 'isBelow()',
@@ -30,6 +31,8 @@ type Timeout = ReturnType<typeof setTimeout>;
 export class ShipTooltipWrapper {
   /** CSS `position-anchor` name tying the tooltip to its anchor element for native anchor positioning. */
   positionAnchorName = input.required<string>();
+  /** Stable id referenced by the trigger's `aria-describedby` while open. */
+  tooltipId = input<string | null>(null);
   /** Reference to the anchor element the tooltip is positioned against. */
   anchorEl = input.required<ElementRef<HTMLElement>>();
   /** Whether the tooltip is currently shown. */
@@ -203,6 +206,8 @@ let openRef: {
     '[class.active]': 'isOpen()',
     '(mouseenter)': 'onMouseEnter($event)',
     '(mouseleave)': 'onMouseLeave($event)',
+    '(focusin)': 'onFocusIn($event)',
+    '(focusout)': 'onFocusOut($event)',
   },
 })
 export class ShipTooltip implements OnDestroy {
@@ -221,6 +226,7 @@ export class ShipTooltip implements OnDestroy {
   });
 
   #elementRef = inject(ElementRef<HTMLElement>);
+  #document = inject(DOCUMENT);
   #viewContainerRef = inject(ViewContainerRef);
   #environmentInjector = inject(EnvironmentInjector);
 
@@ -243,11 +249,53 @@ export class ShipTooltip implements OnDestroy {
   #DEBOUNCE_DELAY = 50;
 
   anchorName = `--${generateUniqueId()}`;
+  tooltipId = `sh-tooltip-${generateUniqueId()}`;
   isOpen = signal<boolean>(false);
+
+  #hovered = false;
+  #focused = false;
+  #escapeAbort: AbortController | null = null;
 
   onMouseEnter(event: MouseEvent) {
     event.stopPropagation();
+    this.#hovered = true;
+    this.#open();
+  }
 
+  onMouseLeave(event: MouseEvent) {
+    event.stopPropagation();
+    this.#hovered = false;
+    this.#startCleanupTimer();
+  }
+
+  // Keyboard focus opens the tooltip (APG tooltip pattern). A mouse click
+  // focuses buttons too, so only :focus-visible focus counts.
+  onFocusIn(event: FocusEvent) {
+    const target = event.target as HTMLElement | null;
+    if (!target || !isFocusVisible(target)) return;
+    this.#focused = true;
+    this.#open();
+  }
+
+  onFocusOut(event: FocusEvent) {
+    const next = event.relatedTarget as Node | null;
+    const host = this.#elementRef.nativeElement as HTMLElement;
+    if (next && host.contains(next)) return;
+    if (!this.#focused) return;
+    this.#focused = false;
+    if (this.#hovered) return;
+    if (openRef?.component === this) this.#cleanupTooltip(true);
+  }
+
+  ngOnDestroy() {
+    this.#cancelCleanupTimer();
+    if (openRef?.component === this) {
+      this.#cleanupTooltip(true);
+    }
+    this.#setDescribedBy(false);
+  }
+
+  #open() {
     if (openRef && (openRef.component.anchorName !== this.anchorName || this.destroyTimeout)) {
       openRef.component.#cleanupTooltip(true);
     } else {
@@ -257,19 +305,9 @@ export class ShipTooltip implements OnDestroy {
     this.#showTooltip();
   }
 
-  onMouseLeave(event: MouseEvent) {
-    event.stopPropagation();
-    this.#startCleanupTimer();
-  }
-
-  ngOnDestroy() {
-    this.#cancelCleanupTimer();
-    if (openRef?.component === this) {
-      this.#cleanupTooltip(true);
-    }
-  }
-
   #startCleanupTimer() {
+    // Keyboard focus keeps the tooltip open after the pointer leaves.
+    if (this.#focused) return;
     this.#cancelCleanupTimer();
     this.#debounceTimer = setTimeout(() => {
       this.#cleanupTooltip();
@@ -304,6 +342,7 @@ export class ShipTooltip implements OnDestroy {
     };
 
     openRef.wrapperComponentRef.setInput('positionAnchorName', this.anchorName);
+    openRef.wrapperComponentRef.setInput('tooltipId', this.tooltipId);
     openRef.wrapperComponentRef.setInput('anchorEl', this.#elementRef);
     openRef.wrapperComponentRef.setInput('isOpen', true);
     openRef.wrapperComponentRef.setInput('content', this.shTooltip());
@@ -319,9 +358,37 @@ export class ShipTooltip implements OnDestroy {
       this.#startCleanupTimer();
     });
 
+    this.#setDescribedBy(true);
+    this.#listenForEscape();
+
     setTimeout(() => {
       this.isOpen.set(true);
     });
+  }
+
+  // Escape dismisses the open tooltip (WCAG 1.4.13). The listener exists only
+  // while open and never stops propagation, so dialogs still see Escape.
+  #listenForEscape() {
+    this.#escapeAbort?.abort();
+    this.#escapeAbort = new AbortController();
+    this.#document.addEventListener(
+      'keydown',
+      (event: KeyboardEvent) => {
+        if (event.key !== 'Escape' || openRef?.component !== this) return;
+        this.#cleanupTooltip(true);
+      },
+      { signal: this.#escapeAbort.signal }
+    );
+  }
+
+  // Appends/removes only our id so consumer-set descriptions survive. Skipped
+  // when the tooltip already is the host's accessible name (read twice otherwise).
+  #setDescribedBy(add: boolean) {
+    const host = this.#elementRef.nativeElement as HTMLElement;
+    const ids = (host.getAttribute('aria-describedby') ?? '').split(/\s+/).filter(id => id && id !== this.tooltipId);
+    if (add && !host.hasAttribute('data-sh-tooltip-label')) ids.push(this.tooltipId);
+    if (ids.length) host.setAttribute('aria-describedby', ids.join(' '));
+    else host.removeAttribute('aria-describedby');
   }
 
   destroyTimeout: Timeout | null = null;
@@ -337,6 +404,9 @@ export class ShipTooltip implements OnDestroy {
 
       componentToClose.#cancelCleanupTimer();
       componentToClose.isOpen.set(false);
+      componentToClose.#setDescribedBy(false);
+      componentToClose.#escapeAbort?.abort();
+      componentToClose.#escapeAbort = null;
       try {
         refToDestroy.location.nativeElement.hidePopover();
       } catch (e) {}
@@ -357,6 +427,14 @@ export class ShipTooltip implements OnDestroy {
         }, this.#DEBOUNCE_DELAY);
       }
     }
+  }
+}
+
+function isFocusVisible(el: HTMLElement): boolean {
+  try {
+    return el.matches(':focus-visible');
+  } catch {
+    return true;
   }
 }
 
