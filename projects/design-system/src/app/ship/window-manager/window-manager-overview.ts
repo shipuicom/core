@@ -25,6 +25,9 @@ export default class WindowManagerOverview {
 
   <!-- No tab content: the tab shows the label (or the id). -->
   <sh-window id="terminal" label="Terminal">…</sh-window>
+
+  <!-- Shown when every window is closed. -->
+  <div empty>Nothing open</div>
 </sh-window-manager>`;
 
   controller = `import { createWindowLayout, ShipWindow, ShipWindowManager } from '@ship-ui/core/ship-window-manager';
@@ -34,7 +37,10 @@ export default class WindowManagerOverview {
   template: \`
     <sh-window-manager [layout]="layout">
       <sh-window id="editor" label="Editor">…</sh-window>
+
       <sh-window id="terminal" label="Terminal">…</sh-window>
+
+      <div empty>Nothing open</div>
     </sh-window-manager>
   \`,
 })
