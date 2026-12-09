@@ -66,6 +66,21 @@ export const DEFAULT_KEYBINDINGS: Record<string, string> = {
 
   'blueprint.cancel': 'Escape',
 
+  'window-manager.next-tab': 'ArrowRight',
+  'window-manager.prev-tab': 'ArrowLeft',
+  'window-manager.first-tab': 'Home',
+  'window-manager.last-tab': 'End',
+  'window-manager.close': 'Delete',
+  'window-manager.maximize': 'Shift+Enter',
+  'window-manager.restore': 'Escape',
+  'window-manager.float': 'Alt+Shift+KeyF',
+  'window-manager.move-left': 'Alt+Shift+ArrowLeft',
+  'window-manager.move-right': 'Alt+Shift+ArrowRight',
+  'window-manager.move-up': 'Alt+Shift+ArrowUp',
+  'window-manager.move-down': 'Alt+Shift+ArrowDown',
+  'window-manager.resize-decrease': 'ArrowLeft, ArrowUp',
+  'window-manager.resize-increase': 'ArrowRight, ArrowDown',
+
   'editor-toolbar.next': 'ArrowRight, ArrowDown',
   'editor-toolbar.prev': 'ArrowLeft, ArrowUp',
   'editor-toolbar.home': 'Home',

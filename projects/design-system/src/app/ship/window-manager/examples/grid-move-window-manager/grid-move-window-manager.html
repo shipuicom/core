@@ -1,17 +1,20 @@
 <sh-window-manager class="wm" mode="grid-move">
-  <ng-template shWindow windowId="editor" windowTitle="Editor" windowIcon="code">
-    <div class="win-body">The editor pane.</div>
+  <ng-template shWindow="editor" windowTitle="Editor" windowIcon="code">
+    <div class="win">
+      <p>Type something, then drag this tab around. The text survives every move.</p>
+      <textarea class="note" rows="4" aria-label="Notes" placeholder="Notes…"></textarea>
+    </div>
   </ng-template>
 
-  <ng-template shWindow windowId="preview" windowTitle="Preview" windowIcon="browser">
-    <div class="win-body">Live preview goes here.</div>
+  <ng-template shWindow="preview" windowTitle="Preview" windowIcon="browser">
+    <div class="win">Live preview goes here.</div>
   </ng-template>
 
-  <ng-template shWindow windowId="files" windowTitle="Files" windowIcon="folder">
-    <div class="win-body">A file tree, a list — anything you like.</div>
+  <ng-template shWindow="files" windowTitle="Files" windowIcon="folder">
+    <div class="win">src/ · app.ts · styles.scss</div>
   </ng-template>
 
-  <ng-template shWindow windowId="terminal" windowTitle="Terminal" windowIcon="terminal-window">
-    <div class="win-body">$ npm run start</div>
+  <ng-template shWindow="terminal" windowTitle="Terminal" windowIcon="terminal-window">
+    <div class="win">$ bun run start</div>
   </ng-template>
 </sh-window-manager>

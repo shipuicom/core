@@ -1,18 +1,36 @@
+@use 'helpers' as *;
+
 :host {
   display: block;
+  width: 100%;
 }
 
 .wm {
-  width: 760px;
-  height: 400px;
+  // The previewer content-sizes its examples, so give the manager definite bounds.
+  width: min(#{p2r(820)}, 100%);
+  height: p2r(360);
   border: 1px solid var(--base-4);
   border-radius: var(--shape-3);
-  background: var(--base-2);
-  padding: 6px;
 }
 
-.win-body {
-  padding: 16px;
-  font: var(--paragraph-20);
+.win {
+  padding: p2r(16);
+  font: var(--paragraph-30);
   color: var(--base-10);
+
+  p {
+    margin: 0 0 p2r(8);
+  }
+}
+
+.note {
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+  padding: p2r(8);
+  font: var(--paragraph-30);
+  color: var(--base-12);
+  background: var(--base-2);
+  border: 1px solid var(--base-4);
+  border-radius: var(--shape-1);
 }

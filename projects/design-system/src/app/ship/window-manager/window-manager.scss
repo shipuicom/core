@@ -1,11 +1,6 @@
 @use '../showcase' as *;
-
 :host {
   @extend %showcase-host;
-}
-
-h1 {
-  font: var(--title-20B);
 }
 
 .tab-content {
@@ -13,9 +8,4 @@ h1 {
   display: flex;
   flex-direction: column;
   gap: p2r(24);
-}
-
-.example {
-  display: block;
-  width: 100%;
 }

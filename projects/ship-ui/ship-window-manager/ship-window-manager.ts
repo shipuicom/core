@@ -1,422 +1,843 @@
-import { DOCUMENT, NgTemplateOutlet } from '@angular/common';
-import { ShipIcon } from '@ship-ui/core/ship-icon';
+import { NgTemplateOutlet } from '@angular/common';
 import {
+  afterNextRender,
+  afterRenderEffect,
+  booleanAttribute,
   ChangeDetectionStrategy,
   Component,
   computed,
   contentChildren,
+  DestroyRef,
   Directive,
+  DOCUMENT,
   effect,
   ElementRef,
+  EmbeddedViewRef,
   inject,
+  Injector,
   input,
+  output,
+  Renderer2,
   signal,
   TemplateRef,
+  untracked,
+  viewChild,
+  ViewContainerRef,
   ViewEncapsulation,
 } from '@angular/core';
-
-/** Layout strategy for a `sh-window-manager`. */
-export type ShipWindowMode = 'tabs' | 'grid' | 'grid-move' | 'dock';
-
-type Axis = 'row' | 'col';
-type DropZone = 'center' | 'left' | 'right' | 'top' | 'bottom';
-
-interface StackNode {
-  kind: 'stack';
-  id: string;
-  /** Window ids stacked as tabs in this region. */
-  items: string[];
-  /** The id of the visible window. */
-  active: string;
-}
-interface SplitNode {
-  kind: Axis;
-  id: string;
-  children: LayoutNode[];
-  /** Fractional size of each child (sums to 1). */
-  sizes: number[];
-}
-type LayoutNode = StackNode | SplitNode;
-
-let uid = 0;
-const nid = () => `wm-${++uid}`;
-const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
-const stackOf = (items: string[]): StackNode => ({ kind: 'stack', id: nid(), items, active: items[0] ?? '' });
-
-// --- pure tree helpers ----------------------------------------------------
-
-/** Build a balanced grid of single-window stacks. */
-function buildGrid(ids: string[]): LayoutNode {
-  if (ids.length <= 1) return stackOf(ids);
-  const cols = Math.ceil(Math.sqrt(ids.length));
-  const rows: LayoutNode[] = [];
-  for (let r = 0; r < ids.length; r += cols) {
-    const cells = ids.slice(r, r + cols).map((id) => stackOf([id]));
-    rows.push(cells.length === 1 ? cells[0] : { kind: 'row', id: nid(), children: cells, sizes: even(cells.length) });
-  }
-  return rows.length === 1 ? rows[0] : { kind: 'col', id: nid(), children: rows, sizes: even(rows.length) };
-}
-const even = (n: number) => Array.from({ length: n }, () => 1 / n);
-
-function buildLayout(mode: ShipWindowMode, ids: string[]): LayoutNode {
-  if (mode === 'tabs') return stackOf(ids);
-  return buildGrid(ids);
-}
-
-/** Replace the node with matching id, returning a new tree. */
-function patch(node: LayoutNode, id: string, fn: (n: LayoutNode) => LayoutNode): LayoutNode {
-  if (node.id === id) return fn(node);
-  if (node.kind === 'stack') return node;
-  return { ...node, children: node.children.map((c) => patch(c, id, fn)) };
-}
-
-/** Collapse single-child splits and merge same-axis nesting; drop empty stacks. */
-function simplify(node: LayoutNode): LayoutNode | null {
-  if (node.kind === 'stack') return node.items.length ? node : null;
-  const kids: LayoutNode[] = [];
-  const sizes: number[] = [];
-  node.children.forEach((child, i) => {
-    const s = simplify(child);
-    if (!s) return;
-    if (s.kind === node.kind) {
-      // flatten nested same-axis split
-      const share = node.sizes[i];
-      s.children.forEach((gc, gi) => {
-        kids.push(gc);
-        sizes.push(share * s.sizes[gi]);
-      });
-    } else {
-      kids.push(s);
-      sizes.push(node.sizes[i]);
-    }
-  });
-  if (kids.length === 0) return null;
-  if (kids.length === 1) return kids[0];
-  const total = sizes.reduce((a, b) => a + b, 0) || 1;
-  return { ...node, children: kids, sizes: sizes.map((s) => s / total) };
-}
-
-function removeWindow(root: LayoutNode, windowId: string): LayoutNode {
-  const strip = (node: LayoutNode): LayoutNode => {
-    if (node.kind === 'stack') {
-      if (!node.items.includes(windowId)) return node;
-      const items = node.items.filter((w) => w !== windowId);
-      const active = node.active === windowId ? (items[0] ?? '') : node.active;
-      return { ...node, items, active };
-    }
-    return { ...node, children: node.children.map(strip) };
-  };
-  return simplify(strip(root)) ?? stackOf([]);
-}
-
-// --- window declaration ---------------------------------------------------
+import { generateUniqueId, shipComponentClasses, ShipColor } from '@ship-ui/core';
+import { ShipA11yKeybindingsService } from '@ship-ui/core/ship-a11y-keybindings';
+import { ShipIcon } from '@ship-ui/core/ship-icon';
+import {
+  allStacks,
+  clampRect,
+  ShipWindowFloat,
+  ShipWindowLayout,
+  ShipWindowRect,
+  ShipWindowLayoutState,
+  ShipWindowMode,
+  ShipWindowSplit,
+  ShipWindowStack,
+  ShipWindowTree,
+  ShipWindowZone,
+  stacksOf,
+} from './ship-window-layout';
 
 /**
- * Declares a window inside a `sh-window-manager`. Use on an `<ng-template>`; the
- * manager arranges the declared windows according to its `mode` and renders each
- * window's content where it belongs.
+ * Declares a window inside `sh-window-manager`. Put it on an `<ng-template>`; the manager renders the
+ * content once and moves it between regions, so state inside a window (inputs, scroll, a playing video)
+ * survives being dragged, docked or maximized.
  */
 @Directive({
   selector: 'ng-template[shWindow]',
-  standalone: true,
 })
 export class ShipWindow {
-  templateRef = inject<TemplateRef<unknown>>(TemplateRef);
+  readonly templateRef = inject<TemplateRef<unknown>>(TemplateRef);
 
-  /** Stable identifier for this window. */
-  windowId = input.required<string>();
-  /** Label shown in the window's tab. */
+  /** Unique id of the window, used by the layout and its commands (`open`, `close`, `move`). */
+  shWindow = input.required<string>();
+  /** Label of the window's tab; falls back to the id. */
   windowTitle = input<string>('');
-  /** Optional Phosphor icon name shown before the title. */
+  /** Phosphor icon name shown before the title. */
   windowIcon = input<string>('');
+  /** Whether this window shows a close control (and closes on Delete or middle-click). */
+  windowClosable = input(true, { transform: booleanAttribute });
 }
 
-// --- recursive renderer ---------------------------------------------------
+type Direction = 'left' | 'right' | 'up' | 'down';
+type DropTarget =
+  | { kind: 'stack'; stackId: string; zone: ShipWindowZone | 'tabs'; index?: number; x?: number }
+  | { kind: 'edge'; zone: ShipWindowZone }
+  | { kind: 'gap'; splitId: string; index: number }
+  | { kind: 'float'; rect: ShipWindowRect };
+type DragState = { windowId: string; x: number; y: number };
+type ResizeDir = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw';
+type WindowView = { tpl: TemplateRef<unknown>; view: EmbeddedViewRef<unknown>; panel: HTMLElement };
 
-@Component({
-  selector: 'sh-window-node',
-  standalone: true,
-  encapsulation: ViewEncapsulation.None,
-  changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NgTemplateOutlet, ShipWindowNode, ShipIcon],
-  template: `
-    @let n = node();
-    @if (n.kind === 'stack') {
-      <div class="sh-window-stack" [attr.data-node]="n.id">
-        <div class="sh-window-tabs" role="tablist">
-          @for (id of n.items; track id) {
-            @let win = manager.window(id);
-            <button
-              class="sh-window-tab"
-              role="tab"
-              type="button"
-              [class.active]="id === n.active"
-              [class.dragging]="manager.dragging() === id"
-              (pointerdown)="onTabDown($event, n, id)"
-              (click)="manager.activate(n.id, id)">
-              @if (win?.windowIcon()) {
-                <sh-icon>{{ win!.windowIcon() }}</sh-icon>
-              }
-              <span class="sh-window-tab-label">{{ win?.windowTitle() || id }}</span>
-              @if (manager.closable()) {
-                <sh-icon
-                  class="sh-window-tab-close"
-                  (pointerdown)="$event.stopPropagation()"
-                  (click)="close($event, id)">
-                  x
-                </sh-icon>
-              }
-            </button>
-          }
-        </div>
+const DRAG_THRESHOLD = 5;
+const LONG_PRESS_MS = 300;
+const LONG_PRESS_SLOP = 8;
+const RESIZE_STEP = 0.05;
+const DOCK_EDGE = 0.25;
+const OUTER_EDGE_PX = 16;
+const NUDGE = 0.05;
+const TEAR_SIZE = { w: 0.4, h: 0.5 };
 
-        <div class="sh-window-body">
-          @let active = manager.window(n.active);
-          @if (active) {
-            <ng-container [ngTemplateOutlet]="active.templateRef" />
-          }
-        </div>
-
-        @if (manager.dropTarget()?.stackId === n.id) {
-          <div class="sh-window-drop" [attr.data-zone]="manager.dropTarget()!.zone"></div>
-        }
-      </div>
-    } @else {
-      <div class="sh-window-split" [class.col]="n.kind === 'col'" [attr.data-node]="n.id">
-        @for (child of n.children; track child.id; let i = $index) {
-          <div class="sh-window-pane" [style.flexGrow]="n.sizes[i]" [style.flexBasis.px]="0">
-            <sh-window-node [node]="child" />
-          </div>
-          @if (!$last && manager.gutters()) {
-            <div class="sh-window-gutter" (pointerdown)="manager.startGutter($event, n, i)"></div>
-          }
-        }
-      </div>
-    }
-  `,
-  host: { class: 'sh-window-node' },
-})
-export class ShipWindowNode {
-  node = input.required<LayoutNode>();
-  manager = inject(ShipWindowManager);
-
-  onTabDown(event: PointerEvent, stack: StackNode, id: string) {
-    if (!this.manager.movable()) return;
-    this.manager.startDrag(event, stack, id);
-  }
-
-  close(event: Event, id: string) {
-    event.stopPropagation();
-    this.manager.closeWindow(id);
-  }
+/** A structural key of the rendered tree: changes when regions are created, destroyed or reparented. */
+function shapeOf(node: ShipWindowTree | null): string {
+  if (!node) return '-';
+  return node.type === 'stack' ? node.id : `${node.type}:${node.id}(${node.children.map(shapeOf).join(',')})`;
 }
-
-// --- manager --------------------------------------------------------------
 
 /**
- * A multi-mode window manager. Wrap `<ng-template shWindow>` windows and pick a
- * `mode`: browser-style `tabs`, a locked tiling `grid`, a rearrangeable
- * `grid-move`, or a full `dock` (drag tabs between regions and drop on an edge to
- * split). Regions resize by dragging the gutters between them.
+ * A window manager. Declare windows with `<ng-template shWindow>` and pick a `mode`: browser-style `tabs`,
+ * a locked tiling `grid`, a rearrangeable `grid-move`, or full `dock`ing (drag a tab onto a region's edge to
+ * split it, onto its centre or tab strip to group it, onto the manager's edge to dock full length, or drag it
+ * into its own body or out of the manager to undock it as a floating window). Floating windows move by their
+ * header, resize by their edges and dock back by being dropped on a region. Gutters resize by pointer or
+ * keyboard, a double-click on a tab maximizes its window, and the layout is plain JSON you can drive and
+ * persist with `createWindowLayout()`.
  */
 @Component({
   selector: 'sh-window-manager',
-  standalone: true,
   encapsulation: ViewEncapsulation.None,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ShipWindowNode],
-  host: { class: 'sh-window-manager', '[attr.data-mode]': 'mode()' },
-  template: `
-    @if (layout(); as root) {
-      <sh-window-node [node]="root" />
-    }
-    <ng-content />
-  `,
+  imports: [NgTemplateOutlet, ShipIcon],
+  templateUrl: './ship-window-manager.html',
   styleUrl: './ship-window-manager.scss',
+  host: {
+    '[class]': 'hostClasses()',
+    '[attr.data-mode]': 'mode()',
+    '[class.dragging]': 'drag() !== null',
+    '[class.float-moving]': 'movingFloat() !== null',
+    '[class.maximized]': 'layoutRef().maximized() !== null',
+    '(focusin)': 'onFocusIn($event)',
+    '(keydown)': 'onHostKeydown($event)',
+  },
 })
 export class ShipWindowManager {
-  #el = inject(ElementRef<HTMLElement>);
+  #el = inject<ElementRef<HTMLElement>>(ElementRef);
   #doc = inject(DOCUMENT);
+  #renderer = inject(Renderer2);
+  #injector = inject(Injector);
+  #keys = inject(ShipA11yKeybindingsService);
+  #uid = 'wm' + generateUniqueId();
 
-  /** Layout strategy. */
-  mode = input<ShipWindowMode>('grid');
-  /** Show a close control on each tab. */
-  closable = input(true);
-  /** Minimum fractional size a region can be shrunk to when resizing. */
-  minFraction = input(0.08);
+  /** Layout strategy. Changing it rearranges the open windows into the new mode's default shape. */
+  mode = input<ShipWindowMode>('dock');
+  /** A layout controller from `createWindowLayout()`, to drive or persist the layout. Optional. */
+  layout = input<ShipWindowLayout | null>(null);
+  /** Show close controls on tabs. A window can opt out with `windowClosable="false"`. */
+  closable = input(true, { transform: booleanAttribute });
+  /** The smallest share (0–1) a region can be resized down to, relative to its neighbour pair. */
+  minSize = input(0.1);
+  /** Show the float / dock and maximize buttons at the end of each tab strip. */
+  actions = input(true, { transform: booleanAttribute });
+  /** Colour of the focused region's tab indicator, drop previews and gutters. */
+  color = input<ShipColor | null>(null);
+
+  /** Emitted after a window was closed from its tab. */
+  windowClose = output<string>();
+  /** Emitted whenever the layout changes (move, resize, open, close, maximize). */
+  layoutChange = output<ShipWindowLayoutState>();
+
+  protected hostClasses = shipComponentClasses('windowManager', { color: this.color });
 
   protected windowRefs = contentChildren(ShipWindow);
-  #byId = computed(() => new Map(this.windowRefs().map((w) => [w.windowId(), w])));
-  window(id: string): ShipWindow | undefined {
+  #byId = computed(() => new Map(this.windowRefs().map((w) => [w.shWindow(), w])));
+
+  #ownLayout = new ShipWindowLayout();
+  /** The controller in use: the `layout` input, or the manager's own. */
+  readonly layoutRef = computed(() => this.layout() ?? this.#ownLayout);
+
+  /** The tree being drawn: the whole layout, or only the maximized window's region. */
+  protected renderRoot = computed<ShipWindowTree | null>(() => {
+    const layout = this.layoutRef();
+    const max = layout.maximized();
+    return (max && layout.stackOf(max)) || layout.root();
+  });
+
+  /** Floating regions to draw (none while a window is maximized). */
+  protected floats = computed<ShipWindowFloat[]>(() => {
+    const layout = this.layoutRef();
+    return layout.maximized() ? [] : layout.floating();
+  });
+
+  #renderedStacks = computed(() => [...stacksOf(this.renderRoot()), ...this.floats().map((f) => f.stack)]);
+
+  protected readonly resizeDirs: ResizeDir[] = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'];
+  protected movable = computed(() => this.mode() !== 'grid');
+  protected canFloat = computed(() => this.mode() === 'dock');
+  protected drag = signal<DragState | null>(null);
+  protected dropTarget = signal<DropTarget | null>(null);
+  /** The floating region being moved: it lets the pointer through so the drop target under it is found. */
+  protected movingFloat = signal<string | null>(null);
+
+  #views = new Map<string, WindowView>();
+  #viewsVersion = signal(0);
+  #ready = signal(false);
+  private parking = viewChild.required<ElementRef<HTMLElement>>('parking');
+  private viewHost = viewChild.required('views', { read: ViewContainerRef });
+
+  constructor() {
+    // Keep the layout in step with the declared windows and the mode.
+    effect(() => {
+      const ids = [...new Set(this.windowRefs().map((w) => w.shWindow()))];
+      const mode = this.mode();
+      const layout = this.layoutRef();
+      untracked(() => layout.sync(ids, mode));
+    });
+
+    let first = true;
+    effect(() => {
+      const state = this.layoutRef().state();
+      if (first) {
+        first = false;
+        return;
+      }
+      untracked(() => this.layoutChange.emit(state));
+    });
+
+    // Window content is created in the browser only, once per window, and then moved around.
+    afterNextRender(() => this.#ready.set(true));
+    effect(() => {
+      if (!this.#ready()) return;
+      const refs = this.windowRefs().map((w) => [w.shWindow(), w.templateRef] as const);
+      untracked(() => this.#syncViews(refs));
+    });
+
+    // Before Angular redraws regions, park every panel so a destroyed region does not take one with it.
+    effect(() => {
+      shapeOf(this.renderRoot());
+      this.floats().map((f) => f.stack.id).join();
+      untracked(() => this.#views.forEach(({ panel }) => this.#place(this.parking().nativeElement, panel)));
+    });
+
+    // After each render, put every open window's panel into its region's body.
+    afterRenderEffect(() => {
+      this.#viewsVersion();
+      const stacks = this.#renderedStacks();
+      const host = this.#el.nativeElement;
+      const shown = new Set<string>();
+      for (const stack of stacks) {
+        const body = host.querySelector<HTMLElement>(`[data-body="${stack.id}"]`);
+        if (!body) continue;
+        for (const id of stack.windows) {
+          const entry = this.#views.get(id);
+          if (!entry) continue;
+          shown.add(id);
+          if (entry.panel.parentElement !== body) this.#place(body, entry.panel);
+          entry.panel.hidden = id !== stack.active;
+        }
+      }
+      this.#views.forEach(({ panel }, id) => {
+        if (!shown.has(id) && panel.parentElement !== this.parking().nativeElement) {
+          this.#place(this.parking().nativeElement, panel);
+        }
+      });
+    });
+
+    inject(DestroyRef).onDestroy(() => this.#endSession?.());
+  }
+
+  // --- template helpers ------------------------------------------------------------------------
+
+  protected win(id: string): ShipWindow | undefined {
     return this.#byId().get(id);
   }
 
-  #layout = signal<LayoutNode | null>(null);
-  layout = this.#layout.asReadonly();
-
-  /** Whether the current mode allows resizing region gutters. */
-  gutters = computed(() => this.mode() !== 'tabs');
-  /** Whether the current mode allows dragging tabs to move/rearrange them. */
-  movable = computed(() => this.mode() === 'grid-move' || this.mode() === 'dock');
-
-  readonly dragging = signal<string | null>(null);
-  readonly dropTarget = signal<{ stackId: string; zone: DropZone } | null>(null);
-
-  #lastKey = '';
-
-  constructor() {
-    effect(() => {
-      const ids = this.windowRefs().map((w) => w.windowId());
-      const key = this.mode() + '|' + ids.join(',');
-      if (key === this.#lastKey) return;
-      this.#lastKey = key;
-      this.#layout.set(buildLayout(this.mode(), ids));
-    });
+  protected tabId(id: string) {
+    return `${this.#uid}-tab-${id.replace(/[^\w-]/g, '_')}`;
   }
 
-  activate(stackId: string, windowId: string) {
-    this.#update((root) => patch(root, stackId, (n) => (n.kind === 'stack' ? { ...n, active: windowId } : n)));
+  protected panelId(id: string) {
+    return `${this.#uid}-panel-${id.replace(/[^\w-]/g, '_')}`;
   }
 
-  closeWindow(windowId: string) {
-    this.#update((root) => removeWindow(root, windowId));
+  protected isClosable(id: string) {
+    return this.closable() && (this.win(id)?.windowClosable() ?? true);
   }
 
-  #update(fn: (root: LayoutNode) => LayoutNode) {
-    const root = this.#layout();
-    if (root) this.#layout.set(fn(root));
+  protected isFloat(stack: ShipWindowStack) {
+    return this.layoutRef().floating().some((f) => f.stack.id === stack.id);
   }
 
-  // --- gutter resize ------------------------------------------------------
-
-  startGutter(event: PointerEvent, split: SplitNode, index: number) {
-    event.preventDefault();
-    const horizontal = split.kind === 'row';
-    const start = horizontal ? event.clientX : event.clientY;
-    const containerPx = this.#paneContainerPx(split, horizontal);
-    const a = split.sizes[index];
-    const b = split.sizes[index + 1];
-    const sum = a + b;
-    const min = this.minFraction();
-
-    this.#session((ev) => {
-      const delta = (horizontal ? ev.clientX : ev.clientY) - start;
-      const df = containerPx ? delta / containerPx : 0;
-      const na = clamp(a + df, min, sum - min);
-      this.#update((root) =>
-        patch(root, split.id, (n) => {
-          if (n.kind === 'stack') return n;
-          const sizes = [...n.sizes];
-          sizes[index] = na;
-          sizes[index + 1] = sum - na;
-          return { ...n, sizes };
-        })
-      );
-    });
+  protected isMaximized(stack: ShipWindowStack) {
+    return this.layoutRef().maximized() === stack.active;
   }
 
-  #paneContainerPx(split: SplitNode, horizontal: boolean): number {
-    const el = this.#el.nativeElement.querySelector(`[data-node="${split.id}"]`) as HTMLElement | null;
-    const host = el ?? this.#el.nativeElement;
-    return horizontal ? host.clientWidth : host.clientHeight;
+  protected titleOf(id: string) {
+    return this.win(id)?.windowTitle() || id;
   }
 
-  // --- tab drag / dock ----------------------------------------------------
+  protected isFocusedStack(stack: ShipWindowStack) {
+    const focused = this.layoutRef().focused();
+    return !!focused && stack.windows.includes(focused);
+  }
 
-  startDrag(event: PointerEvent, from: StackNode, windowId: string) {
-    event.preventDefault();
-    this.dragging.set(windowId);
-    this.#session(
-      (ev) => this.#trackDrop(ev),
-      () => {
-        const target = this.dropTarget();
-        this.dragging.set(null);
-        this.dropTarget.set(null);
-        if (target) this.#drop(windowId, from.id, target.stackId, target.zone);
+  protected gutterValue(split: ShipWindowSplit, i: number) {
+    const pair = split.sizes[i] + split.sizes[i + 1];
+    return Math.round((split.sizes[i] / pair) * 100);
+  }
+
+  // --- window views ----------------------------------------------------------------------------
+
+  #syncViews(refs: (readonly [string, TemplateRef<unknown>])[]) {
+    const wanted = new Map(refs);
+    for (const [id, entry] of this.#views) {
+      if (wanted.get(id) === entry.tpl) continue;
+      entry.view.destroy();
+      entry.panel.remove();
+      this.#views.delete(id);
+    }
+    for (const [id, tpl] of wanted) {
+      if (this.#views.has(id)) continue;
+      const panel: HTMLElement = this.#renderer.createElement('div');
+      this.#renderer.addClass(panel, 'sh-window-panel');
+      this.#renderer.setAttribute(panel, 'role', 'tabpanel');
+      this.#renderer.setAttribute(panel, 'tabindex', '0');
+      this.#renderer.setAttribute(panel, 'id', this.panelId(id));
+      this.#renderer.setAttribute(panel, 'aria-labelledby', this.tabId(id));
+      this.#renderer.setAttribute(panel, 'data-window', id);
+      const view = this.viewHost().createEmbeddedView(tpl);
+      view.detectChanges();
+      for (const node of view.rootNodes) panel.appendChild(node);
+      this.#place(this.parking().nativeElement, panel);
+      this.#views.set(id, { tpl, view, panel });
+    }
+    this.#viewsVersion.update((v) => v + 1);
+  }
+
+  /** Move a panel, keeping iframes, media and focus alive where the browser supports `moveBefore`. */
+  #place(parent: HTMLElement, panel: HTMLElement) {
+    const p = parent as HTMLElement & { moveBefore?: (node: Node, child: Node | null) => void };
+    if (p.moveBefore && parent.isConnected && panel.isConnected) {
+      try {
+        p.moveBefore(panel, null);
+        return;
+      } catch {
+        // Fall through to a plain move.
       }
+    }
+    parent.appendChild(panel);
+  }
+
+  // --- tabs ------------------------------------------------------------------------------------
+
+  protected onTabClick(id: string) {
+    this.layoutRef().focus(id);
+  }
+
+  protected async closeWindow(id: string, refocus = false) {
+    const layout = this.layoutRef();
+    const stack = layout.stackOf(id);
+    const closed = await layout.close(id);
+    if (!closed) return;
+    this.windowClose.emit(id);
+    if (refocus && stack) {
+      const next = layout.stackOf(stack.windows.find((w) => w !== id) ?? '')?.active;
+      if (next) this.#focusTab(next);
+    }
+  }
+
+  protected onTabAuxClick(event: MouseEvent, id: string) {
+    if (event.button !== 1 || !this.isClosable(id)) return;
+    event.preventDefault();
+    void this.closeWindow(id);
+  }
+
+  protected onTabKeydown(event: KeyboardEvent, stack: ShipWindowStack, id: string) {
+    const k = this.#keys;
+    const layout = this.layoutRef();
+    const windows = stack.windows;
+    const at = windows.indexOf(id);
+    const dir = (['left', 'right', 'up', 'down'] as const).find((d) => k.matches(event, `window-manager.move-${d}`));
+
+    if (dir) {
+      if (this.movable()) this.#moveByKey(id, dir);
+    } else if (k.matches(event, 'window-manager.next-tab')) {
+      this.#activateTab(windows[(at + 1) % windows.length]);
+    } else if (k.matches(event, 'window-manager.prev-tab')) {
+      this.#activateTab(windows[(at - 1 + windows.length) % windows.length]);
+    } else if (k.matches(event, 'window-manager.first-tab')) {
+      this.#activateTab(windows[0]);
+    } else if (k.matches(event, 'window-manager.last-tab')) {
+      this.#activateTab(windows[windows.length - 1]);
+    } else if (k.matches(event, 'window-manager.close') && this.isClosable(id)) {
+      void this.closeWindow(id, true);
+    } else if (k.matches(event, 'window-manager.maximize')) {
+      layout.toggleMaximize(id);
+      this.#focusTab(id);
+    } else if (k.matches(event, 'window-manager.float') && this.canFloat()) {
+      layout.toggleFloat(id);
+      this.#focusTab(id);
+    } else {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+  }
+
+  #activateTab(id: string) {
+    this.layoutRef().focus(id);
+    this.#focusTab(id);
+  }
+
+  #focusTab(id: string) {
+    afterNextRender(() => this.#doc.getElementById(this.tabId(id))?.focus(), { injector: this.#injector });
+  }
+
+  /** Alt+Shift+Arrow: reorder in `tabs`, swap with the neighbouring tile in `grid-move`, dock into the neighbour in `dock`. */
+  #moveByKey(id: string, dir: Direction) {
+    const layout = this.layoutRef();
+    const stack = layout.stackOf(id);
+    if (!stack) return;
+    const mode = this.mode();
+
+    const float = layout.floating().find((f) => f.stack.id === stack.id);
+    if (float) {
+      // A floating window nudges around; past the manager's edge it docks there.
+      const dx = dir === 'left' ? -NUDGE : dir === 'right' ? NUDGE : 0;
+      const dy = dir === 'up' ? -NUDGE : dir === 'down' ? NUDGE : 0;
+      const atEdge =
+        (dx < 0 && float.x <= 0) || (dx > 0 && float.x + float.w >= 1) || (dy < 0 && float.y <= 0) || (dy > 0 && float.y + float.h >= 1);
+      if (atEdge) layout.moveStack(stack.id, null, ({ left: 'left', right: 'right', up: 'top', down: 'bottom' } as const)[dir]);
+      else layout.moveFloat(stack.id, { x: float.x + dx, y: float.y + dy });
+    } else if (mode === 'tabs') {
+      const at = stack.windows.indexOf(id);
+      if (dir === 'left' && at > 0) layout.moveToStack(id, stack.id, 'center', at - 1);
+      if (dir === 'right' && at < stack.windows.length - 1) layout.moveToStack(id, stack.id, 'center', at + 2);
+    } else {
+      const neighbour = this.#neighbourStack(stack.id, dir);
+      if (neighbour) layout.moveToStack(id, neighbour, 'center');
+      else if (mode === 'dock' && stack.windows.length > 1) {
+        const zone = ({ left: 'left', right: 'right', up: 'top', down: 'bottom' } as const)[dir];
+        layout.moveToStack(id, stack.id, zone);
+      }
+    }
+    this.#focusTab(id);
+  }
+
+  /** The region nearest to `stackId` in a direction, measured between region centres. */
+  #neighbourStack(stackId: string, dir: Direction): string | null {
+    const host = this.#el.nativeElement;
+    const from = host.querySelector(`[data-stack="${stackId}"]`)?.getBoundingClientRect();
+    if (!from) return null;
+    const cx = from.left + from.width / 2;
+    const cy = from.top + from.height / 2;
+    let best: string | null = null;
+    let bestScore = Infinity;
+    host.querySelectorAll<HTMLElement>('.sh-window-docked [data-stack]').forEach((el) => {
+      const id = el.dataset['stack']!;
+      if (id === stackId) return;
+      const r = el.getBoundingClientRect();
+      const dx = r.left + r.width / 2 - cx;
+      const dy = r.top + r.height / 2 - cy;
+      const along = dir === 'left' ? -dx : dir === 'right' ? dx : dir === 'up' ? -dy : dy;
+      const across = dir === 'left' || dir === 'right' ? Math.abs(dy) : Math.abs(dx);
+      if (along <= 1) return;
+      const score = along + across * 2;
+      if (score < bestScore) {
+        bestScore = score;
+        best = id;
+      }
+    });
+    return best;
+  }
+
+  // --- host ------------------------------------------------------------------------------------
+
+  protected onFocusIn(event: FocusEvent) {
+    const panel = (event.target as HTMLElement | null)?.closest<HTMLElement>('.sh-window-panel');
+    const id = panel?.dataset['window'];
+    if (!id || !this.#el.nativeElement.contains(panel)) return;
+    const layout = this.layoutRef();
+    if (layout.focused() !== id) layout.focus(id);
+  }
+
+  protected onHostKeydown(event: KeyboardEvent) {
+    if (event.defaultPrevented) return;
+    const layout = this.layoutRef();
+    if (layout.maximized() && this.#keys.matches(event, 'window-manager.restore')) {
+      const id = layout.maximized()!;
+      layout.maximize(null);
+      if (this.#doc.activeElement?.closest('.sh-window-tab')) this.#focusTab(id);
+      event.preventDefault();
+    }
+  }
+
+  // --- gutters ---------------------------------------------------------------------------------
+
+  protected onGutterPointerDown(event: PointerEvent, split: ShipWindowSplit, index: number) {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    const gutter = event.currentTarget as HTMLElement;
+    gutter.setPointerCapture?.(event.pointerId);
+    gutter.focus({ preventScroll: true });
+    const horizontal = split.type === 'row';
+    const splitEl = gutter.parentElement!;
+    const gutters = splitEl.querySelectorAll(':scope > .sh-window-gutter');
+    const gutterPx = gutters.length ? gutters[0].getBoundingClientRect()[horizontal ? 'width' : 'height'] : 0;
+    const total = (horizontal ? splitEl.clientWidth : splitEl.clientHeight) - gutterPx * gutters.length;
+    const start = horizontal ? event.clientX : event.clientY;
+    const startSize = split.sizes[index];
+    const layout = this.layoutRef();
+
+    this.#session(
+      {
+        move: (ev) => {
+          const delta = (horizontal ? ev.clientX : ev.clientY) - start;
+          layout.resize(split.id, index, startSize + (total > 0 ? delta / total : 0), this.minSize());
+        },
+      },
+      horizontal ? 'ew-resize' : 'ns-resize'
     );
   }
 
-  #trackDrop(ev: PointerEvent) {
-    const el = this.#doc.elementFromPoint(ev.clientX, ev.clientY) as HTMLElement | null;
-    const stackEl = el?.closest('.sh-window-stack') as HTMLElement | null;
-    const stackId = stackEl?.getAttribute('data-node');
-    if (!stackEl || !stackId) {
-      this.dropTarget.set(null);
-      return;
+  protected onGutterKeydown(event: KeyboardEvent, split: ShipWindowSplit, index: number) {
+    const layout = this.layoutRef();
+    const pair = split.sizes[index] + split.sizes[index + 1];
+    let next: number | null = null;
+    if (this.#keys.matches(event, 'window-manager.resize-decrease')) next = split.sizes[index] - RESIZE_STEP * pair;
+    else if (this.#keys.matches(event, 'window-manager.resize-increase')) next = split.sizes[index] + RESIZE_STEP * pair;
+    else if (event.key === 'Home') next = 0;
+    else if (event.key === 'End') next = pair;
+    if (next === null) return;
+    event.preventDefault();
+    layout.resize(split.id, index, next, this.minSize());
+  }
+
+  // --- tab drag & drop -------------------------------------------------------------------------
+
+  protected onTabPointerDown(event: PointerEvent, stack: ShipWindowStack, id: string) {
+    if (event.button !== 0) return;
+    if (this.isFloat(stack) && stack.windows.length === 1) {
+      // A floating window's only tab is its title bar.
+      event.stopPropagation();
+      return this.#moveFloat(event, stack.id);
     }
+    if (!this.movable()) return;
+    const tab = event.currentTarget as HTMLElement;
+    const sx = event.clientX;
+    const sy = event.clientY;
+    const touch = event.pointerType === 'touch';
+    let started = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    const begin = (x: number, y: number) => {
+      started = true;
+      clearTimeout(timer);
+      try {
+        tab.setPointerCapture(event.pointerId);
+      } catch {
+        // The pointer may already be gone; the document listeners still track it.
+      }
+      this.drag.set({ windowId: id, x, y });
+      this.#doc.body.style.userSelect = 'none';
+      this.#doc.getSelection()?.removeAllRanges();
+    };
+
+    if (touch) timer = setTimeout(() => begin(sx, sy), LONG_PRESS_MS);
+
+    this.#session({
+      move: (ev) => {
+        if (!started) {
+          const dist = Math.hypot(ev.clientX - sx, ev.clientY - sy);
+          if (touch) {
+            // A touch that moves before the long press is a scroll of the tab strip.
+            if (dist > LONG_PRESS_SLOP) this.#endSession?.();
+            return;
+          }
+          if (dist < DRAG_THRESHOLD) return;
+          begin(ev.clientX, ev.clientY);
+        }
+        this.drag.set({ windowId: id, x: ev.clientX, y: ev.clientY });
+        this.dropTarget.set(this.#findDrop(ev, id, null));
+      },
+      touchmove: (ev) => {
+        if (started) ev.preventDefault();
+      },
+      end: (commit) => {
+        clearTimeout(timer);
+        const target = this.dropTarget();
+        this.drag.set(null);
+        this.dropTarget.set(null);
+        this.#doc.body.style.userSelect = '';
+        if (!started) return;
+        this.#swallowClick();
+        if (commit && target) {
+          const layout = this.layoutRef();
+          if (target.kind === 'float') layout.float(id, target.rect);
+          else if (target.kind === 'edge') layout.dockToEdge(id, target.zone);
+          else if (target.kind === 'gap') layout.moveToGap(id, target.splitId, target.index);
+          else if (target.zone === 'tabs') layout.moveToStack(id, target.stackId, 'center', target.index);
+          else layout.moveToStack(id, target.stackId, target.zone);
+          this.#focusTab(id);
+        }
+      },
+    });
+  }
+
+  /**
+   * What is under the pointer while dragging a tab (`windowId`) or a floating region (`floatId`), in order:
+   * a gap between regions, a tab strip, the manager's border, then a region's edges or centre. A floating
+   * region only docks on the first three; anywhere else it stays floating where it was dropped.
+   */
+  #findDrop(ev: PointerEvent, windowId: string | null, floatId: string | null): DropTarget | null {
+    const host = this.#el.nativeElement;
+    const box = host.getBoundingClientRect();
+    const layout = this.layoutRef();
+    const mode = this.mode();
+    const dockable = mode === 'dock' && !layout.maximized();
+    const inside = ev.clientX >= box.left && ev.clientX <= box.right && ev.clientY >= box.top && ev.clientY <= box.bottom;
+    const tear = (): DropTarget | null => {
+      if (!dockable || !windowId) return null;
+      const w = TEAR_SIZE.w;
+      const h = TEAR_SIZE.h;
+      const x = (ev.clientX - box.left) / box.width - w / 2;
+      const y = (ev.clientY - box.top) / box.height - 0.02;
+      return { kind: 'float', rect: clampRect({ x, y, w, h }) };
+    };
+    if (!inside) return tear();
+    if (dockable && !layout.root()) return { kind: 'edge', zone: 'center' };
+
+    const el = this.#doc.elementFromPoint(ev.clientX, ev.clientY) as HTMLElement | null;
+    if (!el || !host.contains(el)) return tear();
+
+    // 1. A gap between two regions: a new region goes there.
+    const gutter = el.closest<HTMLElement>('.sh-window-gutter');
+    const splitId = gutter?.parentElement?.dataset['split'];
+    if (dockable && gutter && splitId) return { kind: 'gap', splitId, index: Number(gutter.dataset['gap']) };
+
+    const stackEl = el.closest<HTMLElement>('.sh-window-stack');
+    const stackId = stackEl?.dataset['stack'];
+    const stacks = allStacks(layout.state());
+    const to = stackId ? stacks.find((st) => st.id === stackId) : undefined;
+    const from = windowId ? stacks.find((st) => st.windows.includes(windowId)) : stacks.find((st) => st.id === floatId);
+    const own = !!to && !!from && from.id === to.id;
+
+    if (mode === 'grid-move') {
+      if (!stackEl || !to || own) return null;
+      return { kind: 'stack', stackId: to.id, zone: this.#zoneIn(stackEl, ev, true) };
+    }
+
+    // 2. A tab strip: join its tabs at the insert line.
+    const strip = el.closest<HTMLElement>('.sh-window-header');
+    if (stackEl && to && (strip || mode === 'tabs')) {
+      const tabs = [...stackEl.querySelectorAll<HTMLElement>('.sh-window-tab')];
+      const sbox = stackEl.getBoundingClientRect();
+      let index = tabs.findIndex((t) => {
+        const r = t.getBoundingClientRect();
+        return ev.clientX < r.left + r.width / 2;
+      });
+      if (index < 0) index = tabs.length;
+      const at = windowId ? to.windows.indexOf(windowId) : -1;
+      if (own && (windowId === null || index === at || index === at + 1)) return null;
+      const edge = index < tabs.length ? tabs[index].getBoundingClientRect().left : tabs.at(-1)?.getBoundingClientRect().right;
+      return { kind: 'stack', stackId: to.id, zone: 'tabs', index, x: (edge ?? sbox.left) - sbox.left };
+    }
+
+    // 3. The manager's border: dock along that side.
+    if (dockable) {
+      const edges: [ShipWindowZone, number][] = [
+        ['left', ev.clientX - box.left],
+        ['right', box.right - ev.clientX],
+        ['top', ev.clientY - box.top],
+        ['bottom', box.bottom - ev.clientY],
+      ];
+      const [side, dist] = edges.sort((p, q) => p[1] - q[1])[0];
+      if (dist < OUTER_EDGE_PX) return { kind: 'edge', zone: side };
+    }
+
+    // A floating region stays floating anywhere else.
+    if (floatId) return null;
+    if (!stackEl || !to || !from) return tear();
+
+    // 4. A floating region's body: join its tabs (its own body tears the tab off).
+    if (this.isFloat(to)) return own ? tear() : { kind: 'stack', stackId: to.id, zone: 'center' };
+
+    // 5. A docked region: its edges split it, its centre groups. Its own centre tears the tab off.
+    const zone = this.#zoneIn(stackEl, ev, false);
+    if (own && (zone === 'center' || to.windows.length === 1)) return tear();
+    return { kind: 'stack', stackId: to.id, zone };
+  }
+
+  protected isGapTarget(splitId: string, index: number) {
+    const t = this.dropTarget();
+    return t?.kind === 'gap' && t.splitId === splitId && t.index === index;
+  }
+
+  /** Which part of a region the pointer is over: one of its edges (outer quarter) or the centre. */
+  #zoneIn(stackEl: HTMLElement, ev: PointerEvent, swapCentre: boolean): ShipWindowZone {
     const r = stackEl.getBoundingClientRect();
     const px = (ev.clientX - r.left) / r.width;
     const py = (ev.clientY - r.top) / r.height;
-    let zone: DropZone = 'center';
-    if (this.mode() === 'dock') {
-      const edge = 0.25;
-      if (px < edge && px <= py && px <= 1 - py) zone = 'left';
-      else if (1 - px < edge && 1 - px <= py && 1 - px <= 1 - py) zone = 'right';
-      else if (py < edge) zone = 'top';
-      else if (1 - py < edge) zone = 'bottom';
+    const nearest = Math.min(px, 1 - px, py, 1 - py);
+    // In grid-move the centre (swap) gets the bigger share; edges re-tile.
+    if (nearest >= (swapCentre ? DOCK_EDGE * 0.8 : DOCK_EDGE)) return 'center';
+    return nearest === px ? 'left' : nearest === 1 - px ? 'right' : nearest === py ? 'top' : 'bottom';
+  }
+
+  // --- floating regions ------------------------------------------------------------------------
+
+  protected onFloatPointerDown(stackId: string) {
+    this.layoutRef().raise(stackId);
+  }
+
+  /** Pointer down on a floating region's header (outside its tabs) moves the region. */
+  protected onHeaderPointerDown(event: PointerEvent, stack: ShipWindowStack) {
+    if (event.button !== 0 || !this.isFloat(stack)) return;
+    const target = event.target as HTMLElement;
+    if (target.closest('.sh-window-tab, .sh-window-action')) return;
+    this.#moveFloat(event, stack.id);
+  }
+
+  #moveFloat(event: PointerEvent, stackId: string) {
+    const layout = this.layoutRef();
+    const float = layout.floating().find((f) => f.stack.id === stackId);
+    if (!float) return;
+    event.preventDefault();
+    layout.raise(stackId);
+    const header = event.currentTarget as HTMLElement;
+    try {
+      header.setPointerCapture(event.pointerId);
+    } catch {
+      // Tracked through the document listeners anyway.
     }
-    this.dropTarget.set({ stackId, zone });
+    const box = this.#el.nativeElement.getBoundingClientRect();
+    const sx = event.clientX;
+    const sy = event.clientY;
+    let started = false;
+
+    this.#session(
+      {
+        move: (ev) => {
+          if (!started && Math.hypot(ev.clientX - sx, ev.clientY - sy) < 3) return;
+          if (!started) {
+            started = true;
+            this.movingFloat.set(stackId);
+            this.#doc.body.style.userSelect = 'none';
+          }
+          layout.moveFloat(stackId, {
+            x: float.x + (ev.clientX - sx) / box.width,
+            y: float.y + (ev.clientY - sy) / box.height,
+          });
+          const target = this.#findDrop(ev, null, stackId);
+          this.dropTarget.set(target?.kind === 'float' ? null : target);
+        },
+        end: (commit) => {
+          const target = this.dropTarget();
+          this.movingFloat.set(null);
+          this.dropTarget.set(null);
+          this.#doc.body.style.userSelect = '';
+          if (!started) return;
+          this.#swallowClick();
+          if (!commit) return layout.moveFloat(stackId, { x: float.x, y: float.y });
+          if (!target) return;
+          if (target.kind === 'edge') layout.moveStack(stackId, null, target.zone);
+          else if (target.kind === 'gap') layout.moveStackToGap(stackId, target.splitId, target.index);
+          else if (target.kind === 'stack') {
+            if (target.zone === 'tabs') layout.moveStack(stackId, target.stackId, 'center', target.index);
+            else layout.moveStack(stackId, target.stackId, target.zone);
+          }
+        },
+      },
+      'grabbing'
+    );
   }
 
-  #drop(windowId: string, fromStackId: string, toStackId: string, zone: DropZone) {
-    if (fromStackId === toStackId && zone === 'center') return;
+  protected onFloatResize(event: PointerEvent, float: ShipWindowFloat, dir: ResizeDir) {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const layout = this.layoutRef();
+    layout.raise(float.stack.id);
+    const box = this.#el.nativeElement.getBoundingClientRect();
+    const sx = event.clientX;
+    const sy = event.clientY;
+    const start = { x: float.x, y: float.y, w: float.w, h: float.h };
+    const cursor = getComputedStyle(event.currentTarget as HTMLElement).cursor;
 
-    // grid-move: swap the two single windows' home stacks instead of merging.
-    if (this.mode() === 'grid-move') {
-      this.#swap(fromStackId, toStackId);
-      return;
-    }
-
-    this.#update((root) => {
-      let next = removeWindow(root, windowId);
-      next = patch(next, toStackId, (n) => {
-        if (n.kind !== 'stack') return n;
-        if (zone === 'center') return { ...n, items: [...n.items, windowId], active: windowId };
-        const fresh = stackOf([windowId]);
-        const before = zone === 'left' || zone === 'top';
-        const axis: Axis = zone === 'left' || zone === 'right' ? 'row' : 'col';
-        const children = before ? [fresh, n] : [n, fresh];
-        return { kind: axis, id: nid(), children, sizes: even(2) };
-      });
-      return simplify(next) ?? next;
-    });
+    this.#session(
+      {
+        move: (ev) => {
+          const dx = (ev.clientX - sx) / box.width;
+          const dy = (ev.clientY - sy) / box.height;
+          let { x, y, w, h } = start;
+          // Edges past the manager or below the minimum stop instead of pushing the opposite edge.
+          if (dir.includes('e')) w = Math.min(start.w + dx, 1 - start.x);
+          if (dir.includes('s')) h = Math.min(start.h + dy, 1 - start.y);
+          if (dir.includes('w')) {
+            const nx = Math.max(0, Math.min(start.x + dx, start.x + start.w - 0.15));
+            w = start.w + (start.x - nx);
+            x = nx;
+          }
+          if (dir.includes('n')) {
+            const ny = Math.max(0, Math.min(start.y + dy, start.y + start.h - 0.15));
+            h = start.h + (start.y - ny);
+            y = ny;
+          }
+          layout.moveFloat(float.stack.id, { x, y, w, h });
+        },
+        end: (commit) => {
+          if (!commit) layout.moveFloat(float.stack.id, start);
+        },
+      },
+      cursor
+    );
   }
 
-  #swap(aId: string, bId: string) {
-    if (aId === bId) return;
-    this.#update((root) => {
-      let a: StackNode | null = null;
-      let b: StackNode | null = null;
-      const find = (n: LayoutNode) => {
-        if (n.kind === 'stack') {
-          if (n.id === aId) a = n;
-          if (n.id === bId) b = n;
-        } else n.children.forEach(find);
-      };
-      find(root);
-      if (!a || !b) return root;
-      const sa = a as StackNode;
-      const sb = b as StackNode;
-      let next = patch(root, aId, () => ({ ...sb, id: aId }));
-      next = patch(next, bId, () => ({ ...sa, id: bId }));
-      return next;
-    });
-  }
-
-  // --- shared pointer session --------------------------------------------
-
-  #session(onMove: (event: PointerEvent) => void, onEnd?: () => void) {
-    const ac = new AbortController();
-    const opts = { signal: ac.signal };
-    const end = () => {
-      ac.abort();
-      this.#doc.body.style.userSelect = '';
-      onEnd?.();
+  /** The click that ends a drag must not also activate whatever is under the pointer. */
+  #swallowClick() {
+    const stop = (e: Event) => {
+      e.stopPropagation();
+      e.preventDefault();
     };
-    this.#doc.addEventListener('pointermove', onMove, opts);
-    this.#doc.addEventListener('pointerup', end, opts);
-    this.#doc.addEventListener('pointercancel', end, opts);
-    this.#doc.body.style.userSelect = 'none';
+    this.#doc.addEventListener('click', stop, { capture: true, once: true });
+    setTimeout(() => this.#doc.removeEventListener('click', stop, { capture: true }), 0);
+  }
+
+  // --- pointer session -------------------------------------------------------------------------
+
+  #endSession: (() => void) | null = null;
+
+  #session(
+    handlers: {
+      move: (ev: PointerEvent) => void;
+      touchmove?: (ev: TouchEvent) => void;
+      end?: (commit: boolean) => void;
+    },
+    cursor?: string
+  ) {
+    this.#endSession?.();
+    const ac = new AbortController();
+    const signal = ac.signal;
+    const doc = this.#doc;
+    const finish = (commit: boolean) => {
+      if (signal.aborted) return;
+      ac.abort();
+      this.#endSession = null;
+      if (cursor) doc.documentElement.style.cursor = '';
+      handlers.end?.(commit);
+    };
+    this.#endSession = () => finish(false);
+    if (cursor) doc.documentElement.style.cursor = cursor;
+    doc.addEventListener('pointermove', handlers.move, { signal });
+    doc.addEventListener('pointerup', () => finish(true), { signal });
+    doc.addEventListener('pointercancel', () => finish(false), { signal });
+    doc.addEventListener(
+      'keydown',
+      (e) => {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          finish(false);
+        }
+      },
+      { signal, capture: true }
+    );
+    if (handlers.touchmove) doc.addEventListener('touchmove', handlers.touchmove, { signal, passive: false });
+    // Dragging across text must not select it.
+    doc.addEventListener('selectstart', (e) => e.preventDefault(), { signal });
   }
 }

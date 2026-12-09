@@ -1,0 +1,163 @@
+@let root = renderRoot();
+<div class="sh-window-docked">
+  @if (root) {
+    <ng-container *ngTemplateOutlet="node; context: { $implicit: root }" />
+  } @else {
+    <div class="sh-window-empty">
+      <ng-content select="[empty]" />
+    </div>
+  }
+</div>
+
+@for (f of floats(); track f.stack.id) {
+  <div
+    class="sh-window-float"
+    role="dialog"
+    [attr.aria-label]="titleOf(f.stack.active)"
+    [class.moving]="movingFloat() === f.stack.id"
+    [style.left.%]="f.x * 100"
+    [style.top.%]="f.y * 100"
+    [style.width.%]="f.w * 100"
+    [style.height.%]="f.h * 100"
+    [style.z-index]="f.z"
+    (pointerdown)="onFloatPointerDown(f.stack.id)">
+    <ng-container *ngTemplateOutlet="node; context: { $implicit: f.stack }" />
+    @for (dir of resizeDirs; track dir) {
+      <span class="sh-window-resize" [attr.data-dir]="dir" (pointerdown)="onFloatResize($event, f, dir)"></span>
+    }
+  </div>
+}
+
+@if (dropTarget(); as t) {
+  @if (t.kind === 'edge') {
+    <div class="sh-window-drop sh-window-drop-edge" [attr.data-zone]="t.zone"></div>
+  } @else if (t.kind === 'float') {
+    <div
+      class="sh-window-drop sh-window-drop-float"
+      [style.left.%]="t.rect.x * 100"
+      [style.top.%]="t.rect.y * 100"
+      [style.width.%]="t.rect.w * 100"
+      [style.height.%]="t.rect.h * 100"></div>
+  }
+}
+
+@if (drag(); as d) {
+  <div class="sh-window-ghost" aria-hidden="true" [style.translate]="d.x + 'px ' + d.y + 'px'">
+    @if (win(d.windowId)?.windowIcon(); as icon) {
+      <sh-icon>{{ icon }}</sh-icon>
+    }
+    {{ titleOf(d.windowId) }}
+  </div>
+}
+
+<div class="sh-window-parking" hidden #parking></div>
+<ng-container #views />
+
+<ng-template #node let-n>
+  @if (n.type === 'stack') {
+    @let floating = isFloat(n);
+    <div
+      class="sh-window-stack"
+      [attr.data-stack]="n.id"
+      [class.focused]="isFocusedStack(n)"
+      [class.floating]="floating">
+      <div class="sh-window-header" (pointerdown)="onHeaderPointerDown($event, n)">
+        <div class="sh-window-tabs" role="tablist" aria-orientation="horizontal">
+          @for (id of n.windows; track id) {
+            @let active = id === n.active;
+            <button
+              class="sh-window-tab"
+              role="tab"
+              type="button"
+              [id]="tabId(id)"
+              [attr.data-window]="id"
+              [attr.aria-controls]="panelId(id)"
+              [attr.aria-selected]="active"
+              [attr.aria-keyshortcuts]="isClosable(id) ? 'Delete' : null"
+              [tabindex]="active ? 0 : -1"
+              [class.active]="active"
+              [class.dragging]="drag()?.windowId === id"
+              (pointerdown)="onTabPointerDown($event, n, id)"
+              (click)="onTabClick(id)"
+              (dblclick)="layoutRef().toggleMaximize(id)"
+              (auxclick)="onTabAuxClick($event, id)"
+              (keydown)="onTabKeydown($event, n, id)">
+              @if (win(id)?.windowIcon(); as icon) {
+                <sh-icon>{{ icon }}</sh-icon>
+              }
+              <span class="sh-window-tab-label">{{ titleOf(id) }}</span>
+              @if (isClosable(id)) {
+                <span
+                  class="sh-window-tab-close"
+                  aria-hidden="true"
+                  (pointerdown)="$event.stopPropagation()"
+                  (click)="$event.stopPropagation(); closeWindow(id)">
+                  <sh-icon>x-bold</sh-icon>
+                </span>
+              }
+            </button>
+          }
+        </div>
+
+        @if (actions()) {
+          <div class="sh-window-actions">
+            @if (canFloat()) {
+              <button
+                class="sh-window-action"
+                type="button"
+                [attr.aria-label]="(floating ? 'Dock ' : 'Undock ') + titleOf(n.active)"
+                [attr.title]="floating ? 'Dock' : 'Undock'"
+                (click)="layoutRef().toggleFloat(n.active)">
+                <sh-icon>{{ floating ? 'arrow-square-in' : 'arrow-square-out' }}</sh-icon>
+              </button>
+            }
+            <button
+              class="sh-window-action"
+              type="button"
+              [attr.aria-label]="(isMaximized(n) ? 'Restore ' : 'Maximize ') + titleOf(n.active)"
+              [attr.aria-pressed]="isMaximized(n)"
+              [attr.title]="isMaximized(n) ? 'Restore' : 'Maximize'"
+              (click)="layoutRef().toggleMaximize(n.active)">
+              <sh-icon>{{ isMaximized(n) ? 'corners-in' : 'corners-out' }}</sh-icon>
+            </button>
+          </div>
+        }
+      </div>
+
+      <div class="sh-window-body" [attr.data-body]="n.id"></div>
+
+      @if (dropTarget(); as t) {
+        @if (t.kind === 'stack' && t.stackId === n.id) {
+          @if (t.zone === 'tabs') {
+            <div class="sh-window-insert" [style.left.px]="t.x"></div>
+          } @else {
+            <div class="sh-window-drop" [attr.data-zone]="t.zone" [class.swap]="mode() === 'grid-move' && t.zone === 'center'"></div>
+          }
+        }
+      }
+    </div>
+  } @else {
+    <div class="sh-window-split" [class.col]="n.type === 'col'" [attr.data-split]="n.id">
+      @for (child of n.children; track child.id; let i = $index) {
+        <div class="sh-window-pane" [style.flex-grow]="n.sizes[i]">
+          <ng-container *ngTemplateOutlet="node; context: { $implicit: child }" />
+        </div>
+        @if (!$last) {
+          <div
+            class="sh-window-gutter"
+            [class.drop]="isGapTarget(n.id, i)"
+            [attr.data-gap]="i"
+            role="separator"
+            tabindex="0"
+            aria-label="Resize regions"
+            [attr.aria-orientation]="n.type === 'row' ? 'vertical' : 'horizontal'"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            [attr.aria-valuenow]="gutterValue(n, i)"
+            (pointerdown)="onGutterPointerDown($event, n, i)"
+            (keydown)="onGutterKeydown($event, n, i)"></div>
+        }
+      }
+    </div>
+  }
+</ng-template>

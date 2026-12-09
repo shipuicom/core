@@ -36,6 +36,10 @@
     "ship-ai": "./bin/ship-ai.mjs"
   },
   "libraryIcons": [
+    "arrow-square-out",
+    "arrow-square-in",
+    "corners-out",
+    "corners-in",
     "upload-simple",
     "magnifying-glass",
     "x-bold",
