@@ -1,0 +1,12 @@
+<h1>Window Manager</h1>
+<!-- @keywords: window manager, windows, dock, docking, undock, floating window, panels, tabs, tiling, grid, split, resize, drag and drop, ide layout, desktop -->
+
+<sh-tabs color="primary">
+  <button routerLink="/window-manager" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">Overview</button>
+  <button routerLink="/window-manager/api" routerLinkActive="active">API</button>
+  <button routerLink="/window-manager/examples" routerLinkActive="active">Examples</button>
+</sh-tabs>
+
+<div class="tab-content">
+  <router-outlet />
+</div>

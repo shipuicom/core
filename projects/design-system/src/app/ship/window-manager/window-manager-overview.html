@@ -1,0 +1,193 @@
+<app-previewer
+  defaultView="markup"
+  path="/window-manager/examples/basic-window-manager/basic-window-manager"
+  title="Dock">
+  <app-basic-window-manager class="example" />
+</app-previewer>
+
+<p>
+  Declare each window as an
+  <code>&lt;sh-window id="…"&gt;</code>
+  inside
+  <code>&lt;sh-window-manager&gt;</code>
+  . Elements marked
+  <code>tab</code>
+  are projected into the window's tab, everything else is its content. The manager lays them out, and every window is
+  rendered once and then moved, so what is inside it (a half-typed form, a scroll position, a playing video) survives
+  being dragged, docked, undocked or maximized.
+</p>
+
+<p>
+  Window content is created up front, closed windows included. Wrap heavy content in
+  <code>&#64;defer</code>
+  to load it on first view. Give a window a
+  <code>label</code>
+  when its tab content has no readable text (an icon only), so its tab and dialog still have a name.
+</p>
+
+<app-highlight lang="html" [content]="markup" />
+
+<app-property-viewer>
+  <section>
+    <h4>Tab content</h4>
+    <ul>
+      <li>
+        Mark the tab's content with
+        <code>tab</code>
+        : put it straight in an
+        <code>&lt;ng-container tab&gt;</code>
+        , or wrap it in an element such as
+        <code>&lt;div tab&gt;</code>
+        . Both lay out the same: inline, icons centred, long titles end in an ellipsis.
+      </li>
+      <li>
+        The space between an icon and its text is the one you write:
+        <code>&lt;sh-icon&gt;code&lt;/sh-icon&gt; Editor</code>
+        .
+      </li>
+      <li>
+        Without
+        <code>tab</code>
+        content the tab shows the window's
+        <code>label</code>
+        , or its
+        <code>id</code>
+        .
+      </li>
+      <li>
+        The window's accessible name is its
+        <code>label</code>
+        , else the readable text of its tab (icons are skipped), else its
+        <code>id</code>
+        .
+      </li>
+    </ul>
+  </section>
+
+  <section>
+    <h4>Moving windows</h4>
+    <ul>
+      <li>
+        <b>Reorder</b>
+        : drag a tab along its strip; a line shows where it lands.
+      </li>
+      <li>
+        <b>Group</b>
+        : drop a tab on another region's tab strip or centre to join its tabs.
+      </li>
+      <li>
+        <b>Split</b>
+        : drop a tab on a region's edge to put it beside, above or below.
+      </li>
+      <li>
+        <b>Dock to the side</b>
+        : drop on the manager's outer border to span its full height or width.
+      </li>
+      <li>
+        <b>Undock</b>
+        : drag a tab into its own region's body, or outside the manager, to float it. The strip's undock button does the
+        same.
+      </li>
+      <li>
+        <b>Floating windows</b>
+        move by their header and resize from any edge or corner. Drop one on a region or the border to dock it again;
+        the dock button puts it back where it came from.
+      </li>
+      <li>
+        <b>Maximize</b>
+        : double-click a tab or use the strip button.
+        <kbd>Escape</kbd>
+        restores.
+      </li>
+      <li>
+        <b>Resize</b>
+        : drag the gutters between regions.
+      </li>
+    </ul>
+  </section>
+
+  <section>
+    <h4>Modes</h4>
+    <ul>
+      <li>
+        <b>dock</b>
+        (default): everything above.
+      </li>
+      <li>
+        <b>tabs</b>
+        : one tab strip, one window at a time; tabs reorder.
+      </li>
+      <li>
+        <b>grid</b>
+        : one window per tile; tiles resize but stay put.
+      </li>
+      <li>
+        <b>grid-move</b>
+        : drop a tile on another's centre to swap them, on its edge to re-tile it there. Always one window per tile.
+      </li>
+    </ul>
+  </section>
+
+  <section>
+    <h4>Touch and keyboard</h4>
+    <p>
+      On touch, hold a tab for a moment to pick it up; a swipe still scrolls the tab strip. Floating headers, gutters
+      and resize edges follow the finger straight away.
+    </p>
+    <ul>
+      <li>
+        <kbd>←</kbd>
+        <kbd>→</kbd>
+        <kbd>Home</kbd>
+        <kbd>End</kbd>
+        : switch tabs in a region.
+      </li>
+      <li>
+        <kbd>Delete</kbd>
+        or middle-click: close a tab.
+      </li>
+      <li>
+        <kbd>Alt</kbd>
+        +
+        <kbd>Shift</kbd>
+        +arrows: move the window to the neighbouring region (swap in grid-move, reorder in tabs, nudge a floating
+        window).
+      </li>
+      <li>
+        <kbd>Alt</kbd>
+        +
+        <kbd>Shift</kbd>
+        +
+        <kbd>F</kbd>
+        : undock / dock.
+        <kbd>Shift</kbd>
+        +
+        <kbd>Enter</kbd>
+        : maximize.
+      </li>
+      <li>
+        On a gutter: arrows resize,
+        <kbd>Home</kbd>
+        /
+        <kbd>End</kbd>
+        collapse to the minimum or maximum.
+      </li>
+    </ul>
+    <p>
+      Every shortcut is a
+      <code>window-manager.*</code>
+      action in the keybindings service, so it can be remapped.
+    </p>
+  </section>
+
+  <section>
+    <h4>Driving the layout</h4>
+    <p>
+      Pass a controller from
+      <code>createWindowLayout()</code>
+      to open, close, move, float and dock windows from code, read the layout as signals, veto a close, or persist the
+      arrangement. The layout is plain JSON.
+    </p>
+    <app-highlight lang="ts" [content]="controller" />
+  </section>
+</app-property-viewer>

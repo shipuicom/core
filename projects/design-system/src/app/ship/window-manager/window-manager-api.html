@@ -1,0 +1,51 @@
+<app-api-reference name="ShipWindowManager" />
+<app-api-reference name="ShipWindow" />
+
+<app-property-viewer>
+  <section>
+    <h4>createWindowLayout()</h4>
+    <p>
+      The layout controller, passed to
+      <code>[layout]</code>
+      . Without one the manager keeps its own. Commands respect the mode: nothing moves in
+      <code>grid</code>
+      , floating is
+      <code>dock</code>
+      only.
+    </p>
+    <app-highlight lang="ts" [content]="methods" />
+  </section>
+
+  <section>
+    <h4>Styling</h4>
+    <p>
+      Override the
+      <code>--wm-*</code>
+      tokens on
+      <code>sh-window-manager</code>
+      :
+      <code>--wm-gap</code>
+      ,
+      <code>--wm-bg</code>
+      ,
+      <code>--wm-region-bg</code>
+      ,
+      <code>--wm-region-bc</code>
+      ,
+      <code>--wm-region-r</code>
+      ,
+      <code>--wm-bar-bg</code>
+      ,
+      <code>--wm-bar-h</code>
+      ,
+      <code>--wm-tab-f</code>
+      ,
+      <code>--wm-accent</code>
+      and
+      <code>--wm-float-shadow</code>
+      . A colour class (
+      <code>color="primary"</code>
+      ) sets the accent.
+    </p>
+  </section>
+</app-property-viewer>

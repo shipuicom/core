@@ -525,6 +525,16 @@ export const routes: Routes = [
         ],
       },
       {
+        path: 'window-manager',
+        loadComponent: () => import('./ship/window-manager/window-manager'),
+        children: [
+          { path: '', loadComponent: () => import('./ship/window-manager/window-manager-overview') },
+          { path: 'api', loadComponent: () => import('./ship/window-manager/window-manager-api') },
+          { path: 'examples', loadComponent: () => import('./ship/window-manager/window-manager-examples') },
+          fallbackOverview,
+        ],
+      },
+      {
         path: 'breadcrumbs',
         loadComponent: () => import('./ship/breadcrumbs/breadcrumbs'),
         children: [

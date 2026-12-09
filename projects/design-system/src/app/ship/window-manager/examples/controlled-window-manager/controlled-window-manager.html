@@ -1,0 +1,64 @@
+<div class="controls">
+  <button shButton size="small" (click)="layout.toggle('terminal')">
+    <sh-icon>terminal-window</sh-icon>
+    {{ layout.isOpen('terminal') ? 'Close' : 'Open' }} terminal
+  </button>
+  <button shButton size="small" (click)="layout.open('preview', { to: 'editor', zone: 'right' })">
+    <sh-icon>columns</sh-icon>
+    Preview beside editor
+  </button>
+  <button shButton size="small" (click)="layout.toggleFloat('files')">
+    <sh-icon>arrow-square-out</sh-icon>
+    {{ layout.isFloating('files') ? 'Dock' : 'Float' }} files
+  </button>
+  <button shButton size="small" (click)="layout.reset()">
+    <sh-icon>arrow-counter-clockwise</sh-icon>
+    Reset
+  </button>
+</div>
+
+<sh-window-manager class="wm" [layout]="layout" (windowClose)="lastClosed.set($event)">
+  <sh-window id="editor">
+    <ng-container tab>
+      <sh-icon>code</sh-icon>
+      Editor
+    </ng-container>
+    <div class="win">
+      <p>Type something, then drag this tab around. The text survives every move.</p>
+      <textarea class="note" rows="4" aria-label="Notes" placeholder="Notes…"></textarea>
+    </div>
+  </sh-window>
+
+  <sh-window id="preview">
+    <ng-container tab>
+      <sh-icon>browser</sh-icon>
+      Preview
+    </ng-container>
+    <div class="win">Live preview goes here.</div>
+  </sh-window>
+
+  <sh-window id="files">
+    <ng-container tab>
+      <sh-icon>folder</sh-icon>
+      Files
+    </ng-container>
+    <div class="win">src/ · app.ts · styles.scss</div>
+  </sh-window>
+
+  <sh-window id="terminal">
+    <ng-container tab>
+      <sh-icon>terminal-window</sh-icon>
+      Terminal
+    </ng-container>
+    <div class="win">$ bun run start</div>
+  </sh-window>
+
+  <div empty>Every window is closed. Reset to bring them back.</div>
+</sh-window-manager>
+
+<p class="status">
+  Open: {{ layout.openWindows().join(', ') || 'none' }}
+  @if (lastClosed()) {
+    · last closed: {{ lastClosed() }}
+  }
+</p>

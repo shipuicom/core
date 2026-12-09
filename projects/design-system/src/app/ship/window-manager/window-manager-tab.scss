@@ -1,0 +1,20 @@
+@use '../showcase' as *;
+
+:host {
+  @extend %tab-host;
+}
+
+.example {
+  display: flex;
+  flex-direction: column;
+  gap: p2r(20);
+}
+
+kbd {
+  font: var(--paragraph-40B);
+  padding: p2r(1) p2r(6);
+  border: 1px solid var(--base-5);
+  border-bottom-width: 2px;
+  border-radius: var(--shape-1);
+  background: var(--base-2);
+}

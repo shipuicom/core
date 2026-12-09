@@ -380,6 +380,10 @@ export const COMPONENT_A11Y_MAP: Record<string, { url: string; rules: AriaRules[
       }
     ]
   },
+  'window-manager': {
+    url: 'http://localhost:4205/window-manager',
+    rules: [],
+  },
   'input-mask': {
     url: 'http://localhost:4205/input-mask',
     rules: [

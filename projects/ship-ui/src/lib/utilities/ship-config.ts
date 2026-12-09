@@ -135,6 +135,7 @@ export interface ShipConfig {
   themeToggle?: ShipComponentConfig;
   video?: ShipComponentConfig;
   videoPlaylist?: ShipComponentConfig;
+  windowManager?: ShipComponentConfig;
 
   /** Class the dialog service applies to every dialog it opens. */
   dialogType?: 'type-b';
