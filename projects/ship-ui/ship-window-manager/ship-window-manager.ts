@@ -83,6 +83,10 @@ const OUTER_EDGE_PX = 16;
 const NUDGE = 0.05;
 const TEAR_SIZE = { w: 0.4, h: 0.5 };
 
+/** Ids come from user layouts (`initial`, storage), so they are escaped before going into a selector. */
+const cssEscape = (value: string) =>
+  typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(value) : value.replace(/["\\]/g, '\\$&');
+
 /** A structural key of the rendered tree: changes when regions are created, destroyed or reparented. */
 function shapeOf(node: ShipWindowTree | null): string {
   if (!node) return '-';
@@ -111,6 +115,9 @@ function shapeOf(node: ShipWindowTree | null): string {
     '[class.dragging]': 'drag() !== null',
     '[class.float-moving]': 'movingFloat() !== null',
     '[class.maximized]': 'layoutRef().maximized() !== null',
+    // The client layout can differ from the server's (a layout restored from storage), and window
+    // content is created in the browser only, so this subtree is rendered fresh instead of hydrated.
+    ngSkipHydration: 'true',
     '(focusin)': 'onFocusIn($event)',
     '(keydown)': 'onHostKeydown($event)',
   },
@@ -220,7 +227,7 @@ export class ShipWindowManager {
       const host = this.#el.nativeElement;
       const shown = new Set<string>();
       for (const stack of stacks) {
-        const body = host.querySelector<HTMLElement>(`[data-body="${stack.id}"]`);
+        const body = host.querySelector<HTMLElement>(`[data-body="${cssEscape(stack.id)}"]`);
         if (!body) continue;
         for (const id of stack.windows) {
           const entry = this.#views.get(id);
@@ -421,7 +428,7 @@ export class ShipWindowManager {
   /** The region nearest to `stackId` in a direction, measured between region centres. */
   #neighbourStack(stackId: string, dir: Direction): string | null {
     const host = this.#el.nativeElement;
-    const from = host.querySelector(`[data-stack="${stackId}"]`)?.getBoundingClientRect();
+    const from = host.querySelector(`[data-stack="${cssEscape(stackId)}"]`)?.getBoundingClientRect();
     if (!from) return null;
     const cx = from.left + from.width / 2;
     const cy = from.top + from.height / 2;
@@ -457,6 +464,8 @@ export class ShipWindowManager {
 
   protected onHostKeydown(event: KeyboardEvent) {
     if (event.defaultPrevented) return;
+    // Escape inside a window belongs to that window's content (a popover, a search field).
+    if ((event.target as HTMLElement | null)?.closest('.sh-window-panel')) return;
     const layout = this.layoutRef();
     if (layout.maximized() && this.#keys.matches(event, 'window-manager.restore')) {
       const id = layout.maximized()!;
@@ -599,7 +608,12 @@ export class ShipWindowManager {
       return { kind: 'float', rect: clampRect({ x, y, w, h }) };
     };
     if (!inside) return tear();
-    if (dockable && !layout.root()) return { kind: 'edge', zone: 'center' };
+    if (dockable && !layout.root()) {
+      // With nothing docked the whole manager is the target: a tab docks anywhere, but a floating
+      // window only docks from the border band, so it can still be moved around.
+      const near = Math.min(ev.clientX - box.left, box.right - ev.clientX, ev.clientY - box.top, box.bottom - ev.clientY);
+      return !floatId || near < OUTER_EDGE_PX ? { kind: 'edge', zone: 'center' } : null;
+    }
 
     const el = this.#doc.elementFromPoint(ev.clientX, ev.clientY) as HTMLElement | null;
     if (!el || !host.contains(el)) return tear();

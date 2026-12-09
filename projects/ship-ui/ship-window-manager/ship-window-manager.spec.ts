@@ -272,6 +272,36 @@ describe('ShipWindowLayout', () => {
       expect(l.maximized()).toBe(null);
     });
 
+    it('switching tabs in the maximized region keeps it maximized', () => {
+      const l = layoutIn('dock');
+      l.move('b', { to: 'a' });
+      l.maximize('a');
+      l.focus('b');
+      expect(l.maximized()).toBe('b');
+      l.focus('c');
+      expect(l.maximized()).toBe(null);
+    });
+
+    it('keeps a window in one place when a restored layout lists it twice', () => {
+      const r = createWindowLayout({
+        initial: {
+          root: {
+            type: 'row',
+            id: 'r',
+            sizes: [0.5, 0.5],
+            children: [
+              { type: 'stack', id: 's1', windows: ['a', 'b'], active: 'a' },
+              { type: 'stack', id: 's2', windows: ['a'], active: 'a' },
+            ],
+          },
+          floating: [{ stack: { type: 'stack', id: 'f', windows: ['b', 'c'], active: 'b' }, x: 0, y: 0, w: 0.5, h: 0.5, z: 1 }],
+        },
+      });
+      r.sync(['a', 'b', 'c'], 'dock');
+      expect(stacksOf(r.root()).map((st) => st.windows)).toEqual([['a', 'b']]);
+      expect(r.floating().map((f) => [f.stack.windows, f.stack.active])).toEqual([[['c'], 'c']]);
+    });
+
     it('round-trips through JSON, ignoring junk', () => {
       const l = layoutIn('dock');
       l.float('a', { x: 0.2, y: 0.2, w: 0.4, h: 0.4 });
@@ -418,6 +448,26 @@ describe('ShipWindowManager', () => {
     await render();
     expect(el.querySelectorAll('.sh-window-float').length).toBe(0);
     expect(allStacks(host.layout.state()).length).toBeGreaterThan(0);
+  });
+
+  it('leaves Escape inside a window to its content', async () => {
+    host.layout.maximize('one');
+    await render();
+    el.querySelector<HTMLInputElement>('input.field')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await render();
+    expect(host.layout.maximized()).toBe('one');
+  });
+
+  it('copes with stack ids that are not valid in a selector', async () => {
+    const odd = createWindowLayout({
+      initial: { root: { type: 'stack', id: 'my"stack\\x', windows: ['one', 'two', 'three'], active: 'two' } },
+    });
+    host.layout = odd;
+    fixture.componentRef.changeDetectorRef.markForCheck();
+    await render();
+    const two = [...el.querySelectorAll<HTMLElement>('.sh-window-panel')].find((p) => p.dataset['window'] === 'two')!;
+    expect(two.closest('.sh-window-body')).toBeTruthy();
+    expect(two.hidden).toBe(false);
   });
 
   it('maximizes on double-click and restores on Escape', async () => {

@@ -300,6 +300,26 @@ function normalizeFloats(raw: unknown): ShipWindowFloat[] {
   return out;
 }
 
+/** Keep each window in one place only (the first one in reading order, docked before floating). */
+export function dedupeWindows(
+  root: ShipWindowTree | null,
+  floating: ShipWindowFloat[]
+): { root: ShipWindowTree | null; floating: ShipWindowFloat[] } {
+  const seen = new Set<string>();
+  const keep = (st: ShipWindowStack): ShipWindowStack => {
+    const windows = st.windows.filter((w) => !seen.has(w));
+    windows.forEach((w) => seen.add(w));
+    return { ...st, windows, active: windows.includes(st.active) ? st.active : (windows[0] ?? '') };
+  };
+  const walk = (node: ShipWindowTree): ShipWindowTree =>
+    node.type === 'stack' ? keep(node) : { ...node, children: node.children.map(walk) };
+  const tree = root ? simplify(walk(root)) : null;
+  return {
+    root: tree,
+    floating: floating.map((f) => ({ ...f, stack: keep(f.stack) })).filter((f) => f.stack.windows.length > 0),
+  };
+}
+
 /** Every stack in a state: the docked tree first, then floating regions. */
 export function allStacks(s: ShipWindowLayoutState): ShipWindowStack[] {
   return [...stacksOf(s.root), ...s.floating.map((f) => f.stack)];
@@ -345,9 +365,10 @@ export class ShipWindowLayout {
     const saved = options.initial ?? this.#load();
     if (saved) {
       this.#restored = true;
+      const { root, floating } = dedupeWindows(normalize(saved.root), normalizeFloats(saved.floating));
       this.#state.set({
-        root: normalize(saved.root),
-        floating: normalizeFloats(saved.floating),
+        root,
+        floating,
         closed: Array.isArray(saved.closed) ? saved.closed.filter((c) => typeof c === 'string') : [],
         focused: typeof saved.focused === 'string' ? saved.focused : null,
         maximized: typeof saved.maximized === 'string' ? saved.maximized : null,
@@ -380,7 +401,9 @@ export class ShipWindowLayout {
     this.#update((s) => {
       let next = this.#patchStack(s, stack.id, (n) => (n.active === windowId ? n : { ...n, active: windowId }));
       next = this.#raise(next, stack.id);
-      return { ...next, focused: windowId, maximized: s.maximized === windowId ? windowId : null };
+      // Switching tabs inside the maximized region keeps it maximized, showing the new tab.
+      const maximized = s.maximized && stack.windows.includes(s.maximized) ? windowId : null;
+      return { ...next, focused: windowId, maximized };
     });
   }
 
