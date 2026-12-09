@@ -220,7 +220,12 @@ export function insertWindow(
 }
 
 /** Insert a region into a split as a new child after child `index` (the gap between `index` and `index + 1`). */
-export function insertInSplit(root: ShipWindowTree, unit: ShipWindowStack, splitId: string, index: number): ShipWindowTree {
+export function insertInSplit(
+  root: ShipWindowTree,
+  unit: ShipWindowStack,
+  splitId: string,
+  index: number
+): ShipWindowTree {
   return patch(root, splitId, (n) => {
     if (n.type === 'stack') return n;
     const share = 1 / (n.children.length + 1);
@@ -295,7 +300,11 @@ function normalizeFloats(raw: unknown): ShipWindowFloat[] {
     const stack = normalize(r['stack']);
     if (!stack || stack.type !== 'stack') return;
     const num = (k: string, d: number) => (typeof r[k] === 'number' && Number.isFinite(r[k]) ? (r[k] as number) : d);
-    out.push({ stack, ...clampRect({ x: num('x', 0.3), y: num('y', 0.25), w: num('w', 0.4), h: num('h', 0.5) }), z: num('z', i + 1) });
+    out.push({
+      stack,
+      ...clampRect({ x: num('x', 0.3), y: num('y', 0.25), w: num('w', 0.4), h: num('h', 0.5) }),
+      z: num('z', i + 1),
+    });
   });
   return out;
 }
@@ -408,7 +417,7 @@ export class ShipWindowLayout {
   }
 
   /**
-   * Open a window (it must be declared with `shWindow`). In `dock` it joins the focused window's tabs,
+   * Open a window (it must be declared with `<sh-window>`). In `dock` it joins the focused window's tabs,
    * or the `target` you give (`{ zone }` alone docks it against the manager's edge); in the grids it gets
    * its own tile; in `tabs` a new tab. An open window is moved to `target`, or focused.
    */
@@ -493,7 +502,10 @@ export class ShipWindowLayout {
     if (mode === 'grid-move') {
       if (from.id === to.id) return;
       if (zone === 'center') return this.swap(windowId, to.windows[0]);
-      this.#update((st) => ({ ...this.#attach(this.#detach(st, windowId), stackOf([windowId]), to.id, zone), focused: windowId }));
+      this.#update((st) => ({
+        ...this.#attach(this.#detach(st, windowId), stackOf([windowId]), to.id, zone),
+        focused: windowId,
+      }));
       return;
     }
     if (mode === 'tabs' || toFloat) zone = 'center';
@@ -506,7 +518,10 @@ export class ShipWindowLayout {
       if (dest === at) return this.focus(windowId);
       const windows = from.windows.filter((w) => w !== windowId);
       windows.splice(dest, 0, windowId);
-      this.#update((st) => ({ ...this.#patchStack(st, from.id, (n) => ({ ...n, windows, active: windowId })), focused: windowId }));
+      this.#update((st) => ({
+        ...this.#patchStack(st, from.id, (n) => ({ ...n, windows, active: windowId })),
+        focused: windowId,
+      }));
       return;
     }
     // Splitting a region by its own only window would just recreate it.
@@ -588,7 +603,9 @@ export class ShipWindowLayout {
     this.#update((st) => {
       let next = st;
       for (const w of from.windows) next = this.#detach(next, w);
-      next = stackId ? this.#attach(next, unit, stackId, zone, index) : { ...next, root: insertAtEdge(next.root, unit, zone) };
+      next = stackId
+        ? this.#attach(next, unit, stackId, zone, index)
+        : { ...next, root: insertAtEdge(next.root, unit, zone) };
       return { ...(stackId ? this.#raise(next, stackId) : next), focused: from.active, maximized: null };
     });
   }
@@ -790,7 +807,11 @@ export class ShipWindowLayout {
     return { ...s, root: insertStack(s.root, unit, docked, docked ? zone : 'center', index) };
   }
 
-  #patchStack(s: ShipWindowLayoutState, stackId: string, fn: (st: ShipWindowStack) => ShipWindowStack): ShipWindowLayoutState {
+  #patchStack(
+    s: ShipWindowLayoutState,
+    stackId: string,
+    fn: (st: ShipWindowStack) => ShipWindowStack
+  ): ShipWindowLayoutState {
     if (s.floating.some((f) => f.stack.id === stackId)) {
       return { ...s, floating: s.floating.map((f) => (f.stack.id === stackId ? { ...f, stack: fn(f.stack) } : f)) };
     }

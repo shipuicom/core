@@ -294,7 +294,9 @@ describe('ShipWindowLayout', () => {
               { type: 'stack', id: 's2', windows: ['a'], active: 'a' },
             ],
           },
-          floating: [{ stack: { type: 'stack', id: 'f', windows: ['b', 'c'], active: 'b' }, x: 0, y: 0, w: 0.5, h: 0.5, z: 1 }],
+          floating: [
+            { stack: { type: 'stack', id: 'f', windows: ['b', 'c'], active: 'b' }, x: 0, y: 0, w: 0.5, h: 0.5, z: 1 },
+          ],
         },
       });
       r.sync(['a', 'b', 'c'], 'dock');
@@ -330,12 +332,16 @@ describe('ShipWindowLayout', () => {
 @Component({
   template: `
     <sh-window-manager [mode]="mode()" [layout]="layout" style="height: 400px; width: 600px">
-      <ng-template shWindow="one" windowTitle="One" windowIcon="house">
+      <sh-window id="one">
+        <ng-container tab>
+          <span aria-hidden="true">house</span>
+          <b class="one-tab">One</b>
+        </ng-container>
         <input class="field" />
-      </ng-template>
-      <ng-template shWindow="two" windowTitle="Two"><p class="two">Two</p></ng-template>
+      </sh-window>
+      <sh-window id="two" label="Two"><p class="two">Two</p></sh-window>
       @if (showThree()) {
-        <ng-template shWindow="three" windowTitle="Three" [windowClosable]="false"><p>Three</p></ng-template>
+        <sh-window id="three" label="Three" [closable]="false"><p>Three</p></sh-window>
       }
     </sh-window-manager>
   `,
@@ -369,8 +375,33 @@ describe('ShipWindowManager', () => {
     fixture.detectChanges();
   };
 
+  it('projects tab content into the tab and keeps the rest in the panel', () => {
+    const tab = tabs()[0];
+    expect(tab.querySelector('.one-tab')).toBeTruthy();
+    const panel = el.querySelector<HTMLElement>('#' + tab.getAttribute('aria-controls'))!;
+    expect(panel.querySelector('.field')).toBeTruthy();
+    expect(panel.querySelector('.one-tab')).toBeNull();
+    // Without a `label`, the accessible name comes from the tab content.
+    const actions = el.querySelector<HTMLElement>('.sh-window-action')!;
+    expect(actions.getAttribute('aria-label')).toBe('Undock One');
+  });
+
+  it('moves projected tab content along with its window', async () => {
+    const field = el.querySelector<HTMLInputElement>('.field')!;
+    const mark = el.querySelector('.one-tab')!;
+    host.layout.moveToStack('one', host.layout.stackOf('two')!.id, 'right');
+    await render();
+    const tab = tabs().find((t) => t.dataset['window'] === 'one')!;
+    expect(tab.querySelector('.one-tab')).toBe(mark);
+    expect(el.querySelector('.field')).toBe(field);
+  });
+
   it('renders a tab and a panel per window with linked ARIA', () => {
-    expect(tabs().map((t) => t.querySelector('.sh-window-tab-label')!.textContent!.trim())).toEqual(['One', 'Two', 'Three']);
+    expect(tabs().map((t) => t.querySelector('.sh-window-tab-content')!.textContent!.trim())).toEqual([
+      'houseOne',
+      'Two',
+      'Three',
+    ]);
     const tab = tabs()[0];
     const panel = el.querySelector<HTMLElement>('#' + tab.getAttribute('aria-controls'))!;
     expect(panel.getAttribute('role')).toBe('tabpanel');
@@ -453,7 +484,9 @@ describe('ShipWindowManager', () => {
   it('leaves Escape inside a window to its content', async () => {
     host.layout.maximize('one');
     await render();
-    el.querySelector<HTMLInputElement>('input.field')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    el.querySelector<HTMLInputElement>('input.field')!.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })
+    );
     await render();
     expect(host.layout.maximized()).toBe('one');
   });

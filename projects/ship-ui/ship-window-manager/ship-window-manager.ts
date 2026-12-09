@@ -8,7 +8,6 @@ import {
   computed,
   contentChildren,
   DestroyRef,
-  Directive,
   DOCUMENT,
   effect,
   ElementRef,
@@ -44,24 +43,39 @@ import {
 } from './ship-window-layout';
 
 /**
- * Declares a window inside `sh-window-manager`. Put it on an `<ng-template>`; the manager renders the
- * content once and moves it between regions, so state inside a window (inputs, scroll, a playing video)
- * survives being dragged, docked or maximized.
+ * A window inside `sh-window-manager`. Elements marked `tab` (`<ng-container tab>` or a wrapper such as
+ * `<div tab>`) are projected into the window's tab; everything else is the window's content. The manager renders both once and moves them between regions, so state inside
+ * a window (inputs, scroll, a playing video) survives being dragged, docked or maximized.
+ *
+ * ```html
+ * <sh-window id="editor">
+ *   <ng-container tab><sh-icon>code</sh-icon> Editor</ng-container>
+ *   <my-editor />
+ * </sh-window>
+ * ```
  */
-@Directive({
-  selector: 'ng-template[shWindow]',
+@Component({
+  selector: 'sh-window',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <ng-template #tab>
+      <ng-content select="[tab]">{{ label() || id() }}</ng-content>
+    </ng-template>
+    <ng-template #body><ng-content /></ng-template>
+  `,
 })
 export class ShipWindow {
-  readonly templateRef = inject<TemplateRef<unknown>>(TemplateRef);
-
   /** Unique id of the window, used by the layout and its commands (`open`, `close`, `move`). */
-  shWindow = input.required<string>();
-  /** Label of the window's tab; falls back to the id. */
-  windowTitle = input<string>('');
-  /** Phosphor icon name shown before the title. */
-  windowIcon = input<string>('');
+  id = input.required<string>();
+  /** Accessible name of the window, and its tab's text when no `tab` content is given. Falls back to the tab's text. */
+  label = input<string>('');
   /** Whether this window shows a close control (and closes on Delete or middle-click). */
-  windowClosable = input(true, { transform: booleanAttribute });
+  closable = input(true, { transform: booleanAttribute });
+
+  /** @internal */
+  readonly tabTemplate = viewChild.required<TemplateRef<unknown>>('tab');
+  /** @internal */
+  readonly bodyTemplate = viewChild.required<TemplateRef<unknown>>('body');
 }
 
 type Direction = 'left' | 'right' | 'up' | 'down';
@@ -72,7 +86,12 @@ type DropTarget =
   | { kind: 'float'; rect: ShipWindowRect };
 type DragState = { windowId: string; x: number; y: number };
 type ResizeDir = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw';
-type WindowView = { tpl: TemplateRef<unknown>; view: EmbeddedViewRef<unknown>; panel: HTMLElement };
+type WindowView = {
+  win: ShipWindow;
+  views: EmbeddedViewRef<unknown>[];
+  panel: HTMLElement;
+  tab: HTMLElement;
+};
 
 const DRAG_THRESHOLD = 5;
 const LONG_PRESS_MS = 300;
@@ -87,6 +106,17 @@ const TEAR_SIZE = { w: 0.4, h: 0.5 };
 const cssEscape = (value: string) =>
   typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(value) : value.replace(/["\\]/g, '\\$&');
 
+/** Text a screen reader would read out of `el`, skipping `aria-hidden` parts such as icon ligatures. */
+function readableText(el: Element): string {
+  let out = '';
+  for (const node of el.childNodes) {
+    if (node.nodeType === 3) out += node.textContent;
+    else if (node.nodeType === 1 && (node as Element).getAttribute('aria-hidden') !== 'true')
+      out += readableText(node as Element);
+  }
+  return out.replace(/\s+/g, ' ').trim();
+}
+
 /** A structural key of the rendered tree: changes when regions are created, destroyed or reparented. */
 function shapeOf(node: ShipWindowTree | null): string {
   if (!node) return '-';
@@ -94,7 +124,7 @@ function shapeOf(node: ShipWindowTree | null): string {
 }
 
 /**
- * A window manager. Declare windows with `<ng-template shWindow>` and pick a `mode`: browser-style `tabs`,
+ * A window manager. Declare windows with `<sh-window>` and pick a `mode`: browser-style `tabs`,
  * a locked tiling `grid`, a rearrangeable `grid-move`, or full `dock`ing (drag a tab onto a region's edge to
  * split it, onto its centre or tab strip to group it, onto the manager's edge to dock full length, or drag it
  * into its own body or out of the manager to undock it as a floating window). Floating windows move by their
@@ -134,7 +164,7 @@ export class ShipWindowManager {
   mode = input<ShipWindowMode>('dock');
   /** A layout controller from `createWindowLayout()`, to drive or persist the layout. Optional. */
   layout = input<ShipWindowLayout | null>(null);
-  /** Show close controls on tabs. A window can opt out with `windowClosable="false"`. */
+  /** Show close controls on tabs. A window can opt out with `closable="false"`. */
   closable = input(true, { transform: booleanAttribute });
   /** The smallest share (0–1) a region can be resized down to, relative to its neighbour pair. */
   minSize = input(0.1);
@@ -151,7 +181,7 @@ export class ShipWindowManager {
   protected hostClasses = shipComponentClasses('windowManager', { color: this.color });
 
   protected windowRefs = contentChildren(ShipWindow);
-  #byId = computed(() => new Map(this.windowRefs().map((w) => [w.shWindow(), w])));
+  #byId = computed(() => new Map(this.windowRefs().map((w) => [w.id(), w])));
 
   #ownLayout = new ShipWindowLayout();
   /** The controller in use: the `layout` input, or the manager's own. */
@@ -185,11 +215,12 @@ export class ShipWindowManager {
   #ready = signal(false);
   private parking = viewChild.required<ElementRef<HTMLElement>>('parking');
   private viewHost = viewChild.required('views', { read: ViewContainerRef });
+  private ghostSlot = viewChild<ElementRef<HTMLElement>>('ghost');
 
   constructor() {
     // Keep the layout in step with the declared windows and the mode.
     effect(() => {
-      const ids = [...new Set(this.windowRefs().map((w) => w.shWindow()))];
+      const ids = [...new Set(this.windowRefs().map((w) => w.id()))];
       const mode = this.mode();
       const layout = this.layoutRef();
       untracked(() => layout.sync(ids, mode));
@@ -209,15 +240,22 @@ export class ShipWindowManager {
     afterNextRender(() => this.#ready.set(true));
     effect(() => {
       if (!this.#ready()) return;
-      const refs = this.windowRefs().map((w) => [w.shWindow(), w.templateRef] as const);
+      const refs = this.windowRefs().map((w) => [w.id(), w] as const);
       untracked(() => this.#syncViews(refs));
     });
 
     // Before Angular redraws regions, park every panel so a destroyed region does not take one with it.
     effect(() => {
       shapeOf(this.renderRoot());
-      this.floats().map((f) => f.stack.id).join();
-      untracked(() => this.#views.forEach(({ panel }) => this.#place(this.parking().nativeElement, panel)));
+      this.floats()
+        .map((f) => f.stack.id)
+        .join();
+      untracked(() =>
+        this.#views.forEach(({ panel, tab }) => {
+          this.#place(this.parking().nativeElement, panel);
+          this.#place(this.parking().nativeElement, tab);
+        })
+      );
     });
 
     // After each render, put every open window's panel into its region's body.
@@ -235,13 +273,25 @@ export class ShipWindowManager {
           shown.add(id);
           if (entry.panel.parentElement !== body) this.#place(body, entry.panel);
           entry.panel.hidden = id !== stack.active;
+          const slot = host.querySelector<HTMLElement>(`[data-tab-slot="${cssEscape(this.tabId(id))}"]`);
+          if (slot && entry.tab.parentElement !== slot) this.#place(slot, entry.tab);
         }
       }
-      this.#views.forEach(({ panel }, id) => {
-        if (!shown.has(id) && panel.parentElement !== this.parking().nativeElement) {
-          this.#place(this.parking().nativeElement, panel);
-        }
+      const parking = this.parking().nativeElement;
+      this.#views.forEach(({ panel, tab }, id) => {
+        if (shown.has(id)) return;
+        if (panel.parentElement !== parking) this.#place(parking, panel);
+        if (tab.parentElement !== parking) this.#place(parking, tab);
       });
+    });
+
+    // The drag ghost shows a copy of the dragged window's tab content.
+    afterRenderEffect(() => {
+      const id = this.drag()?.windowId;
+      const ghost = this.ghostSlot()?.nativeElement;
+      if (!id || !ghost) return;
+      const tab = this.#views.get(id)?.tab;
+      if (tab && !ghost.hasChildNodes()) ghost.append(...[...tab.childNodes].map((n) => n.cloneNode(true)));
     });
 
     inject(DestroyRef).onDestroy(() => this.#endSession?.());
@@ -262,19 +312,24 @@ export class ShipWindowManager {
   }
 
   protected isClosable(id: string) {
-    return this.closable() && (this.win(id)?.windowClosable() ?? true);
+    return this.closable() && (this.win(id)?.closable() ?? true);
   }
 
   protected isFloat(stack: ShipWindowStack) {
-    return this.layoutRef().floating().some((f) => f.stack.id === stack.id);
+    return this.layoutRef()
+      .floating()
+      .some((f) => f.stack.id === stack.id);
   }
 
   protected isMaximized(stack: ShipWindowStack) {
     return this.layoutRef().maximized() === stack.active;
   }
 
+  /** The window's accessible name: its `label`, else the text of its tab content, else its id. */
   protected titleOf(id: string) {
-    return this.win(id)?.windowTitle() || id;
+    this.#viewsVersion();
+    const tab = this.#views.get(id)?.tab;
+    return this.win(id)?.label() || (tab && readableText(tab)) || id;
   }
 
   protected isFocusedStack(stack: ShipWindowStack) {
@@ -289,15 +344,16 @@ export class ShipWindowManager {
 
   // --- window views ----------------------------------------------------------------------------
 
-  #syncViews(refs: (readonly [string, TemplateRef<unknown>])[]) {
+  #syncViews(refs: (readonly [string, ShipWindow])[]) {
     const wanted = new Map(refs);
     for (const [id, entry] of this.#views) {
-      if (wanted.get(id) === entry.tpl) continue;
-      entry.view.destroy();
+      if (wanted.get(id) === entry.win) continue;
+      entry.views.forEach((v) => v.destroy());
       entry.panel.remove();
+      entry.tab.remove();
       this.#views.delete(id);
     }
-    for (const [id, tpl] of wanted) {
+    for (const [id, win] of wanted) {
       if (this.#views.has(id)) continue;
       const panel: HTMLElement = this.#renderer.createElement('div');
       this.#renderer.addClass(panel, 'sh-window-panel');
@@ -306,16 +362,24 @@ export class ShipWindowManager {
       this.#renderer.setAttribute(panel, 'id', this.panelId(id));
       this.#renderer.setAttribute(panel, 'aria-labelledby', this.tabId(id));
       this.#renderer.setAttribute(panel, 'data-window', id);
-      const view = this.viewHost().createEmbeddedView(tpl);
-      view.detectChanges();
-      for (const node of view.rootNodes) panel.appendChild(node);
+      const tab: HTMLElement = this.#renderer.createElement('span');
+      this.#renderer.addClass(tab, 'sh-window-tab-content');
+      const views = [this.#render(win.bodyTemplate(), panel), this.#render(win.tabTemplate(), tab)];
       this.#place(this.parking().nativeElement, panel);
-      this.#views.set(id, { tpl, view, panel });
+      this.#place(this.parking().nativeElement, tab);
+      this.#views.set(id, { win, views, panel, tab });
     }
     this.#viewsVersion.update((v) => v + 1);
   }
 
-  /** Move a panel, keeping iframes, media and focus alive where the browser supports `moveBefore`. */
+  #render(tpl: TemplateRef<unknown>, into: HTMLElement) {
+    const view = this.viewHost().createEmbeddedView(tpl);
+    view.detectChanges();
+    for (const node of view.rootNodes) into.appendChild(node);
+    return view;
+  }
+
+  /** Move a panel or tab content, keeping iframes, media and focus alive where the browser supports `moveBefore`. */
   #place(parent: HTMLElement, panel: HTMLElement) {
     const p = parent as HTMLElement & { moveBefore?: (node: Node, child: Node | null) => void };
     if (p.moveBefore && parent.isConnected && panel.isConnected) {
@@ -407,8 +471,12 @@ export class ShipWindowManager {
       const dx = dir === 'left' ? -NUDGE : dir === 'right' ? NUDGE : 0;
       const dy = dir === 'up' ? -NUDGE : dir === 'down' ? NUDGE : 0;
       const atEdge =
-        (dx < 0 && float.x <= 0) || (dx > 0 && float.x + float.w >= 1) || (dy < 0 && float.y <= 0) || (dy > 0 && float.y + float.h >= 1);
-      if (atEdge) layout.moveStack(stack.id, null, ({ left: 'left', right: 'right', up: 'top', down: 'bottom' } as const)[dir]);
+        (dx < 0 && float.x <= 0) ||
+        (dx > 0 && float.x + float.w >= 1) ||
+        (dy < 0 && float.y <= 0) ||
+        (dy > 0 && float.y + float.h >= 1);
+      if (atEdge)
+        layout.moveStack(stack.id, null, ({ left: 'left', right: 'right', up: 'top', down: 'bottom' } as const)[dir]);
       else layout.moveFloat(stack.id, { x: float.x + dx, y: float.y + dy });
     } else if (mode === 'tabs') {
       const at = stack.windows.indexOf(id);
@@ -508,7 +576,8 @@ export class ShipWindowManager {
     const pair = split.sizes[index] + split.sizes[index + 1];
     let next: number | null = null;
     if (this.#keys.matches(event, 'window-manager.resize-decrease')) next = split.sizes[index] - RESIZE_STEP * pair;
-    else if (this.#keys.matches(event, 'window-manager.resize-increase')) next = split.sizes[index] + RESIZE_STEP * pair;
+    else if (this.#keys.matches(event, 'window-manager.resize-increase'))
+      next = split.sizes[index] + RESIZE_STEP * pair;
     else if (event.key === 'Home') next = 0;
     else if (event.key === 'End') next = pair;
     if (next === null) return;
@@ -598,7 +667,8 @@ export class ShipWindowManager {
     const layout = this.layoutRef();
     const mode = this.mode();
     const dockable = mode === 'dock' && !layout.maximized();
-    const inside = ev.clientX >= box.left && ev.clientX <= box.right && ev.clientY >= box.top && ev.clientY <= box.bottom;
+    const inside =
+      ev.clientX >= box.left && ev.clientX <= box.right && ev.clientY >= box.top && ev.clientY <= box.bottom;
     const tear = (): DropTarget | null => {
       if (!dockable || !windowId) return null;
       const w = TEAR_SIZE.w;
@@ -611,7 +681,12 @@ export class ShipWindowManager {
     if (dockable && !layout.root()) {
       // With nothing docked the whole manager is the target: a tab docks anywhere, but a floating
       // window only docks from the border band, so it can still be moved around.
-      const near = Math.min(ev.clientX - box.left, box.right - ev.clientX, ev.clientY - box.top, box.bottom - ev.clientY);
+      const near = Math.min(
+        ev.clientX - box.left,
+        box.right - ev.clientX,
+        ev.clientY - box.top,
+        box.bottom - ev.clientY
+      );
       return !floatId || near < OUTER_EDGE_PX ? { kind: 'edge', zone: 'center' } : null;
     }
 
@@ -647,7 +722,8 @@ export class ShipWindowManager {
       if (index < 0) index = tabs.length;
       const at = windowId ? to.windows.indexOf(windowId) : -1;
       if (own && (windowId === null || index === at || index === at + 1)) return null;
-      const edge = index < tabs.length ? tabs[index].getBoundingClientRect().left : tabs.at(-1)?.getBoundingClientRect().right;
+      const edge =
+        index < tabs.length ? tabs[index].getBoundingClientRect().left : tabs.at(-1)?.getBoundingClientRect().right;
       return { kind: 'stack', stackId: to.id, zone: 'tabs', index, x: (edge ?? sbox.left) - sbox.left };
     }
 

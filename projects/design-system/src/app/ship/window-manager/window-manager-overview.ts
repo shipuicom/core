@@ -13,9 +13,18 @@ import { BasicWindowManager } from './examples/basic-window-manager/basic-window
 })
 export default class WindowManagerOverview {
   markup = `<sh-window-manager>
-  <ng-template shWindow="editor" windowTitle="Editor" windowIcon="code">…</ng-template>
-  <ng-template shWindow="preview" windowTitle="Preview" windowIcon="browser">…</ng-template>
-  <ng-template shWindow="terminal" windowTitle="Terminal" windowIcon="terminal-window">…</ng-template>
+  <sh-window id="editor">
+    <ng-container tab><sh-icon>code</sh-icon> Editor</ng-container>
+    <app-editor />
+  </sh-window>
+
+  <sh-window id="preview">
+    <div tab><sh-icon>eye</sh-icon> Preview</div>
+    <app-preview />
+  </sh-window>
+
+  <!-- No tab content: the tab shows the label (or the id). -->
+  <sh-window id="terminal" label="Terminal">…</sh-window>
 </sh-window-manager>`;
 
   controller = `import { createWindowLayout, ShipWindow, ShipWindowManager } from '@ship-ui/core/ship-window-manager';
@@ -24,8 +33,8 @@ export default class WindowManagerOverview {
   imports: [ShipWindowManager, ShipWindow],
   template: \`
     <sh-window-manager [layout]="layout">
-      <ng-template shWindow="editor" windowTitle="Editor">…</ng-template>
-      <ng-template shWindow="terminal" windowTitle="Terminal">…</ng-template>
+      <sh-window id="editor" label="Editor">…</sh-window>
+      <sh-window id="terminal" label="Terminal">…</sh-window>
     </sh-window-manager>
   \`,
 })

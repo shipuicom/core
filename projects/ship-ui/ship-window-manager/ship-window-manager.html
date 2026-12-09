@@ -42,12 +42,7 @@
 }
 
 @if (drag(); as d) {
-  <div class="sh-window-ghost" aria-hidden="true" [style.translate]="d.x + 'px ' + d.y + 'px'">
-    @if (win(d.windowId)?.windowIcon(); as icon) {
-      <sh-icon>{{ icon }}</sh-icon>
-    }
-    {{ titleOf(d.windowId) }}
-  </div>
+  <div class="sh-window-ghost" aria-hidden="true" [style.translate]="d.x + 'px ' + d.y + 'px'" #ghost></div>
 }
 
 <div class="sh-window-parking" hidden #parking></div>
@@ -82,10 +77,7 @@
               (dblclick)="layoutRef().toggleMaximize(id)"
               (auxclick)="onTabAuxClick($event, id)"
               (keydown)="onTabKeydown($event, n, id)">
-              @if (win(id)?.windowIcon(); as icon) {
-                <sh-icon>{{ icon }}</sh-icon>
-              }
-              <span class="sh-window-tab-label">{{ titleOf(id) }}</span>
+              <span class="sh-window-tab-slot" [attr.data-tab-slot]="tabId(id)"></span>
               @if (isClosable(id)) {
                 <span
                   class="sh-window-tab-close"
@@ -131,7 +123,10 @@
           @if (t.zone === 'tabs') {
             <div class="sh-window-insert" [style.left.px]="t.x"></div>
           } @else {
-            <div class="sh-window-drop" [attr.data-zone]="t.zone" [class.swap]="mode() === 'grid-move' && t.zone === 'center'"></div>
+            <div
+              class="sh-window-drop"
+              [attr.data-zone]="t.zone"
+              [class.swap]="mode() === 'grid-move' && t.zone === 'center'"></div>
           }
         }
       }

@@ -226,10 +226,27 @@
     }
   }
 
-  .sh-window-tab-label {
+  .sh-window-tab-slot {
+    display: flex;
+    min-width: 0;
+  }
+
+  // The window's projected `tab` content. It flows inline, so a long title ends in an ellipsis whether it is
+  // written straight in the tab or inside a wrapper element (`<div tab>`).
+  .sh-window-tab-content {
+    display: block;
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+
+    > :not(sh-icon) {
+      display: inline;
+    }
+
+    sh-icon {
+      vertical-align: middle;
+    }
   }
 
   .sh-window-tab-close {
@@ -489,6 +506,10 @@
     border: 1px solid var(--wm-accent);
     pointer-events: none;
     white-space: nowrap;
+
+    sh-icon {
+      font-size: p2r(16);
+    }
   }
 
   @media (prefers-reduced-motion: reduce) {

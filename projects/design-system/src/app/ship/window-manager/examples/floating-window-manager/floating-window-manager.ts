@@ -1,9 +1,10 @@
 import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { ShipIcon } from '@ship-ui/core/ship-icon';
 import { createWindowLayout, ShipWindow, ShipWindowManager } from '@ship-ui/core/ship-window-manager';
 
 @Component({
   selector: 'app-floating-window-manager',
-  imports: [ShipWindowManager, ShipWindow],
+  imports: [ShipWindowManager, ShipWindow, ShipIcon],
   templateUrl: './floating-window-manager.html',
   styleUrl: './floating-window-manager.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
