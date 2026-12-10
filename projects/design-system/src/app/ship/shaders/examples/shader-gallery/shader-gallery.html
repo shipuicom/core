@@ -1,0 +1,10 @@
+<div class="gallery">
+  @for (preset of presets; track preset.type) {
+    <sh-shader [type]="preset.type" interactive>
+      <div class="label">
+        <b>{{ preset.type }}</b>
+        <span>{{ preset.text }}</span>
+      </div>
+    </sh-shader>
+  }
+</div>

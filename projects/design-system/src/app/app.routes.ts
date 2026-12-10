@@ -341,6 +341,16 @@ export const routes: Routes = [
         ],
       },
       {
+        path: 'shaders',
+        loadComponent: () => import('./ship/shaders/shaders'),
+        children: [
+          { path: '', loadComponent: () => import('./ship/shaders/shaders-overview') },
+          { path: 'api', loadComponent: () => import('./ship/shaders/shaders-api') },
+          { path: 'examples', loadComponent: () => import('./ship/shaders/shaders-examples') },
+          fallbackOverview,
+        ],
+      },
+      {
         path: 'cards',
         loadComponent: () => import('./ship/cards/cards'),
         children: [

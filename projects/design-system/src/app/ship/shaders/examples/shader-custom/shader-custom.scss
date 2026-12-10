@@ -1,0 +1,30 @@
+@use 'helpers' as *;
+
+:host {
+  display: block;
+  width: 100%;
+}
+
+sh-shader.brand {
+  --shader-bg: light-dark(#fff7ed, #120a05);
+  --shader-c1: light-dark(#fb923c, #ea580c);
+  --shader-c2: light-dark(#f472b6, #be185d);
+  --shader-c3: oklch(0.75 0.15 80);
+  --shader-c4: color-mix(in oklab, var(--shader-bg) 70%, #fb923c);
+  --shader-speed: 0.6;
+  --shader-grain: 0.08;
+
+  display: grid;
+  place-items: center;
+  height: p2r(320);
+}
+
+.caption {
+  margin: 0;
+  padding: p2r(10) p2r(16);
+  font: var(--paragraph-20B);
+  color: light-dark(#431407, #ffedd5);
+  background: rgb(from var(--base-1) r g b / 0.4);
+  border-radius: var(--shape-3);
+  backdrop-filter: blur(8px);
+}

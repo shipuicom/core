@@ -1,0 +1,68 @@
+<div class="content">
+  <app-previewer
+    path="/shaders/examples/shader-sandbox/shader-sandbox"
+    title="Sandbox"
+    tag="sh-shader"
+    class="no-space">
+    <ng-container controls>
+      <sh-button-group class="small" [(value)]="type">
+        @for (t of types; track t) {
+          <button [value]="t">{{ t }}</button>
+        }
+      </sh-button-group>
+      <sh-button-group class="small" [(value)]="color">
+        @for (c of colors; track c) {
+          <button [value]="c">{{ c }}</button>
+        }
+      </sh-button-group>
+      <sh-toggle [(checked)]="interactive" color="primary" variant="raised">Interactive</sh-toggle>
+      <sh-toggle [(checked)]="paused" color="primary" variant="raised">Paused</sh-toggle>
+
+      <label class="controls-slider">
+        Speed
+        <sh-range-slider>
+          <input type="range" aria-label="Speed" min="0" max="4" step="0.1" [(ngModel)]="speed" />
+        </sh-range-slider>
+      </label>
+      <label class="controls-slider">
+        Scale
+        <sh-range-slider>
+          <input type="range" aria-label="Scale" min="0.3" max="3" step="0.1" [(ngModel)]="scale" />
+        </sh-range-slider>
+      </label>
+      <label class="controls-slider">
+        Intensity
+        <sh-range-slider>
+          <input type="range" aria-label="Intensity" min="0" max="2" step="0.05" [(ngModel)]="intensity" />
+        </sh-range-slider>
+      </label>
+      <label class="controls-slider">
+        Grain
+        <sh-range-slider>
+          <input type="range" aria-label="Grain" min="0" max="0.3" step="0.01" [(ngModel)]="grain" />
+        </sh-range-slider>
+      </label>
+      <label class="controls-slider">
+        Grain speed
+        <sh-range-slider>
+          <input type="range" aria-label="Grain speed" min="0" max="8" step="0.5" [(ngModel)]="grainSpeed" />
+        </sh-range-slider>
+      </label>
+    </ng-container>
+
+    <app-shader-sandbox
+      [type]="type()"
+      [color]="color()"
+      [interactive]="interactive()"
+      [paused]="paused()"
+      [speed]="speed()"
+      [scale]="scale()"
+      [intensity]="intensity()"
+      [grain]="grain()"
+      [grainSpeed]="grainSpeed()" />
+  </app-previewer>
+
+  <app-previewer path="/shaders/examples/shader-custom/shader-custom" title="Your own colours" class="no-space">
+    <app-shader-custom />
+  </app-previewer>
+</div>

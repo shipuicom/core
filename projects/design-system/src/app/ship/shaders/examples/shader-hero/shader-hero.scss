@@ -1,0 +1,47 @@
+@use 'helpers' as *;
+
+:host {
+  display: block;
+  width: 100%;
+}
+
+sh-shader {
+  --shader-bg: var(--base-1);
+}
+
+.hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: p2r(16);
+  max-width: p2r(720);
+  margin-inline: auto;
+  padding: p2r(120) p2r(24);
+  text-align: center;
+
+  .eyebrow {
+    font: var(--paragraph-30B);
+    color: var(--primary-11);
+  }
+
+  h1 {
+    margin: 0;
+    font: var(--display-40);
+    letter-spacing: -0.04em;
+    line-height: 1.05;
+    color: var(--base-12);
+    text-wrap: balance;
+  }
+
+  p {
+    margin: 0;
+    font: var(--paragraph-10);
+    color: var(--base-11);
+  }
+
+  .actions {
+    display: flex;
+    gap: p2r(12);
+    margin-top: p2r(8);
+  }
+}

@@ -4,6 +4,11 @@
 
 ### Added
 
+- `@ship-ui/core/ship-shader`: `<sh-shader>`, animated WebGL backgrounds with content on top. Six presets (`mesh`,
+  `aurora`, `waves`, `dots`, `glow`, `lines`), colours and motion set with `--shader-*` custom properties that default
+  to the palette, and `interactive` to follow the pointer. No dependencies (WebGL 1); renders at reduced resolution,
+  stops off screen and in hidden tabs, paints one still frame under `prefers-reduced-motion` and falls back to a CSS
+  gradient without WebGL. Docs at `/shaders`.
 - `ship-ai init`: registers the MCP server for Claude Code, Cursor and VS Code and writes ShipUI rules to
   `AGENTS.md`, `CLAUDE.md` and a Cursor rule (merged, re-runnable).
 - MCP `validate_template` and the `ship-lint` CLI: check templates for unknown `sh-*` elements and `sh*` directives,

@@ -201,7 +201,7 @@ export const SHIP_COMPONENT_KEYS = [
   'layoutDetails', 'layoutTimeline', 'layoutToolbar', 'breadcrumbs', 'chat', 'avatar', 'chartSparkline',
   'colorPickerInput', 'editor', 'themeToggle', 'video', 'videoPlaylist', 'blockBanner', 'blockHeader', 'blockHero',
   'blockLogos', 'blockFeatures', 'blockSplit', 'blockSteps', 'blockStats', 'blockTestimonials', 'blockPricing', 'blockFaq',
-  'blockCta', 'blockNewsletter', 'blockTeam', 'blockPosts', 'blockContact', 'blockFooter',
+  'blockCta', 'blockNewsletter', 'blockTeam', 'blockPosts', 'blockContact', 'blockFooter', 'shader',
 ] as const satisfies readonly (keyof ShipConfig)[];
 const COMPONENT_STRING_KEYS = ['color', 'variant', 'size'];
 const COMPONENT_BOOLEAN_KEYS = ['readonly', 'sharp', 'dynamic', 'alwaysShow', 'disableUnfocus'];

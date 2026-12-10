@@ -1,0 +1,82 @@
+<app-previewer path="/shaders/examples/shader-gallery/shader-gallery" title="Presets" tag="sh-shader" class="no-space">
+  <app-shader-gallery />
+</app-previewer>
+
+<app-previewer path="/shaders/examples/shader-hero/shader-hero" title="Behind a hero" class="no-space">
+  <app-shader-hero />
+</app-previewer>
+
+<app-property-viewer>
+  <section>
+    <h4>A background you drop content into</h4>
+    <p>
+      <code>&lt;sh-shader&gt;</code>
+      from
+      <code>@ship-ui/core/ship-shader</code>
+      paints an animated background and keeps whatever you put inside it on top. Pick a preset with
+      <code>type</code>
+      :
+      <code>mesh</code>
+      ,
+      <code>aurora</code>
+      ,
+      <code>waves</code>
+      ,
+      <code>dots</code>
+      ,
+      <code>glow</code>
+      or
+      <code>lines</code>
+      . Add
+      <code>interactive</code>
+      and it follows the pointer.
+    </p>
+  </section>
+
+  <section>
+    <h4>Styled with CSS variables</h4>
+    <p>
+      The colours are
+      <code>--shader-bg</code>
+      and
+      <code>--shader-c1</code>
+      to
+      <code>--shader-c4</code>
+      . They default to your palette, follow the
+      <code>color</code>
+      input and the light and dark theme, and take any CSS colour:
+      <code>var()</code>
+      ,
+      <code>light-dark()</code>
+      ,
+      <code>color-mix()</code>
+      ,
+      <code>oklch()</code>
+      . The motion is tuned with
+      <code>--shader-speed</code>
+      ,
+      <code>--shader-scale</code>
+      ,
+      <code>--shader-intensity</code>
+      and
+      <code>--shader-grain</code>
+      . The grain holds still unless you give it
+      <code>--shader-grain-speed</code>
+      , in patterns per second; each one cross-fades into the next.
+    </p>
+  </section>
+
+  <section>
+    <h4>Fast and dependency free</h4>
+    <p>
+      One WebGL 1 program on one triangle, no libraries. It draws at a fraction of the screen resolution (
+      <code>--shader-res</code>
+      ), can be capped with
+      <code>--shader-fps</code>
+      , stops while it is scrolled out of view or the tab is hidden, and gives its GPU context back when it is
+      destroyed. With
+      <code>prefers-reduced-motion</code>
+      it paints one still frame. Where WebGL is missing, a CSS gradient of the same colours stays in its place.
+    </p>
+  </section>
+</app-property-viewer>
