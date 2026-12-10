@@ -1,31 +1,40 @@
-import { Component, signal } from '@angular/core';
+import { Component, signal, Type } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { __SHIP_SHADER_TYPES, ShipShaderType } from '@ship-ui/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ShipShader } from './ship-shader';
-import { shipShaderFragment } from './ship-shader-programs';
+import { SHIP_SHADER_AURORA, ShipShaderAurora } from './ship-shader-aurora';
+import { SHIP_SHADER_DOTS, ShipShaderDots } from './ship-shader-dots';
+import { SHIP_SHADER_GLOW, ShipShaderGlow } from './ship-shader-glow';
+import { ShipShaderInputs } from './ship-shader-inputs';
+import { SHIP_SHADER_LINES, ShipShaderLines } from './ship-shader-lines';
+import { SHIP_SHADER_MESH, ShipShaderMesh } from './ship-shader-mesh';
+import { SHIP_SHADER_HEADER } from './ship-shader-programs';
 import { ShipShaderRenderer } from './ship-shader-renderer';
+import { SHIP_SHADER_WAVES, ShipShaderWaves } from './ship-shader-waves';
 
 @Component({
   template: `
-    <sh-shader [type]="type()" [color]="color()" [paused]="paused()" [interactive]="interactive()">
-      <h1>On top</h1>
-    </sh-shader>
+    @if (preset() === 'mesh') {
+      <sh-shader-mesh [color]="color()" [paused]="paused()" [interactive]="interactive()">
+        <h1>On top</h1>
+      </sh-shader-mesh>
+    } @else {
+      <sh-shader-dots [paused]="paused()" [interactive]="interactive()" />
+    }
   `,
-  imports: [ShipShader],
+  imports: [ShipShaderMesh, ShipShaderDots],
 })
 class Host {
-  type = signal<ShipShaderType>('mesh');
+  preset = signal<'mesh' | 'dots'>('mesh');
   color = signal<'primary' | 'accent' | null>(null);
   paused = signal(false);
   interactive = signal(false);
 }
 
 /** Just enough of a WebGL context for the renderer; every call is recorded. */
-function fakeGl(canvas: HTMLCanvasElement) {
+function fakeGl() {
   const fn = () => vi.fn(() => ({}));
   return {
-    canvas,
+    canvas: null as unknown,
     drawingBufferWidth: 300,
     drawingBufferHeight: 150,
     VERTEX_SHADER: 1,
@@ -36,6 +45,12 @@ function fakeGl(canvas: HTMLCanvasElement) {
     STATIC_DRAW: 6,
     FLOAT: 7,
     TRIANGLES: 8,
+    TEXTURE_2D: 9,
+    TEXTURE0: 10,
+    FRAMEBUFFER: 11,
+    FRAMEBUFFER_COMPLETE: 12,
+    COLOR_ATTACHMENT0: 13,
+    ACTIVE_UNIFORMS: 14,
     createShader: fn(),
     shaderSource: vi.fn(),
     compileShader: vi.fn(),
@@ -46,10 +61,9 @@ function fakeGl(canvas: HTMLCanvasElement) {
     attachShader: vi.fn(),
     bindAttribLocation: vi.fn(),
     linkProgram: vi.fn(),
-    ACTIVE_UNIFORMS: 14,
     getProgramParameter: vi.fn((_program: unknown, key: number) => (key === 14 ? 2 : true)),
-    getActiveUniform: vi.fn((_program: unknown, i: number) => ({ name: ['u_time', 'u_c1'][i] })),
     getProgramInfoLog: vi.fn(() => ''),
+    getActiveUniform: vi.fn((_program: unknown, i: number) => ({ name: ['u_time', 'u_c1'][i] })),
     getUniformLocation: fn(),
     useProgram: vi.fn(),
     createBuffer: fn(),
@@ -58,21 +72,15 @@ function fakeGl(canvas: HTMLCanvasElement) {
     enableVertexAttribArray: vi.fn(),
     vertexAttribPointer: vi.fn(),
     viewport: vi.fn(),
+    uniform1i: vi.fn(),
     uniform1f: vi.fn(),
     uniform2f: vi.fn(),
-    uniform3f: vi.fn(),
     uniform2fv: vi.fn(),
     uniform3fv: vi.fn(),
     drawArrays: vi.fn(),
     deleteProgram: vi.fn(),
     deleteBuffer: vi.fn(),
-    getExtension: vi.fn(() => null),
-    // The fluid buffer used by the dots preset.
-    TEXTURE_2D: 9,
-    TEXTURE0: 10,
-    FRAMEBUFFER: 11,
-    FRAMEBUFFER_COMPLETE: 12,
-    COLOR_ATTACHMENT0: 13,
+    getExtension: vi.fn(() => null as unknown),
     createTexture: fn(),
     bindTexture: vi.fn(),
     texParameteri: vi.fn(),
@@ -84,7 +92,6 @@ function fakeGl(canvas: HTMLCanvasElement) {
     checkFramebufferStatus: vi.fn(() => 12),
     deleteTexture: vi.fn(),
     deleteFramebuffer: vi.fn(),
-    uniform1i: vi.fn(),
   };
 }
 
@@ -124,18 +131,19 @@ beforeEach(() => {
     'requestAnimationFrame',
     vi.fn(() => 1)
   );
+  vi.stubGlobal('cancelAnimationFrame', vi.fn());
   // jsdom does no layout; give every element a size so the shader has something to draw into.
   vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(300);
   vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(150);
-  vi.stubGlobal('cancelAnimationFrame', vi.fn());
 
   // jsdom has no canvas: WebGL comes from the fake, and the 2D colour probe reads black.
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (
     this: HTMLCanvasElement,
     kind: string
   ) {
-    if (kind === 'webgl') return (gl as unknown as RenderingContext) ?? null;
-    return null;
+    if (kind !== 'webgl' || !gl) return null;
+    gl.canvas = this;
+    return gl as unknown as RenderingContext;
   } as never);
 });
 
@@ -144,122 +152,169 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-async function create(withWebGl: boolean) {
+/** Render the host and let the shader start. */
+async function create(withWebGl: boolean, setup?: (host: Host) => void) {
   const fixture: ComponentFixture<Host> = TestBed.createComponent(Host);
-  if (withWebGl) gl = fakeGl(document.createElement('canvas'));
+  setup?.(fixture.componentInstance);
+  if (withWebGl) gl = fakeGl();
   await fixture.whenStable();
-  const element: HTMLElement = fixture.nativeElement.querySelector('sh-shader');
-  // Angular's zoneless scheduler uses requestAnimationFrame too; only count the shader's own calls from here on.
-  vi.mocked(requestAnimationFrame).mockClear();
+  const element: HTMLElement = fixture.nativeElement.querySelector('sh-shader-mesh, sh-shader-dots');
   return { fixture, host: fixture.componentInstance, element };
 }
 
-describe('ShipShader', () => {
-  it('renders a decorative canvas behind the projected content', async () => {
+/** The shader's own frame callbacks; Angular's scheduler uses requestAnimationFrame too. */
+function frames() {
+  return vi.mocked(requestAnimationFrame).mock.calls.filter(([callback]) => callback.name === 'tick');
+}
+
+/** Scroll the shader into or out of view and let the effects react. */
+async function show(fixture: ComponentFixture<Host>, visible: boolean) {
+  intersect!([{ isIntersecting: visible }]);
+  await fixture.whenStable();
+}
+
+describe('shader presets', () => {
+  it('render a decorative canvas and a hidden colour probe behind the projected content', async () => {
     const { element } = await create(true);
 
-    expect(element.querySelector('canvas')?.getAttribute('aria-hidden')).toBe('true');
+    expect(element.querySelector(':scope > canvas')?.getAttribute('aria-hidden')).toBe('true');
+    expect(element.querySelector(':scope > i[hidden]')).not.toBeNull();
     expect(element.querySelector('h1')?.textContent).toBe('On top');
-    expect(element.dataset['type']).toBe('mesh');
-    expect(element.querySelectorAll('.probes > i')).toHaveLength(5);
   });
 
-  it('keeps the CSS fallback when WebGL is unavailable', async () => {
+  it('keep the CSS fallback when WebGL is unavailable', async () => {
     const { element } = await create(false);
 
     expect(element.classList).toContain('unsupported');
     expect(element.classList).not.toContain('ready');
   });
 
-  it('starts animating only once it scrolls into view', async () => {
+  it('animate only while on screen, and show a still frame otherwise', async () => {
     const { fixture, element } = await create(true);
-    expect(requestAnimationFrame).not.toHaveBeenCalled();
+    expect(frames()).toHaveLength(0);
 
-    intersect!([{ isIntersecting: true }]);
-    expect(requestAnimationFrame).toHaveBeenCalledTimes(1);
+    await show(fixture, true);
+    expect(frames()).toHaveLength(1);
 
-    intersect!([{ isIntersecting: false }]);
+    await show(fixture, false);
     expect(cancelAnimationFrame).toHaveBeenCalled();
-
-    // A frame was still painted for the idle state, so the canvas is shown.
-    fixture.detectChanges();
-    expect(element.classList).toContain('ready');
-  });
-
-  it('draws one still frame instead of a loop under prefers-reduced-motion', async () => {
-    reducedMotion = true;
-    const { fixture, element } = await create(true);
-
-    intersect!([{ isIntersecting: true }]);
-    expect(requestAnimationFrame).not.toHaveBeenCalled();
     expect(gl!.drawArrays).toHaveBeenCalled();
-
-    fixture.detectChanges();
     expect(element.classList).toContain('ready');
   });
 
-  it('does not loop while paused', async () => {
-    const { fixture, host } = await create(true);
-    host.paused.set(true);
-    await fixture.whenStable();
-    vi.mocked(requestAnimationFrame).mockClear();
+  it('draw one still frame instead of a loop under prefers-reduced-motion', async () => {
+    reducedMotion = true;
+    const { fixture } = await create(true);
 
-    intersect!([{ isIntersecting: true }]);
-    expect(requestAnimationFrame).not.toHaveBeenCalled();
+    await show(fixture, true);
+    expect(frames()).toHaveLength(0);
+    expect(gl!.drawArrays).toHaveBeenCalled();
   });
 
-  it('switches program when the type changes and applies the colour class', async () => {
-    const { fixture, host, element } = await create(true);
-    const programs = gl!.createProgram.mock.calls.length;
+  it('do not loop while paused', async () => {
+    const { fixture } = await create(true, (host) => host.paused.set(true));
 
-    host.type.set('glow');
+    await show(fixture, true);
+    expect(frames()).toHaveLength(0);
+  });
+
+  it('apply the palette colour class', async () => {
+    const { fixture, host, element } = await create(true);
     host.color.set('accent');
     await fixture.whenStable();
 
-    expect(element.dataset['type']).toBe('glow');
     expect(element.classList).toContain('accent');
-    expect(gl!.createProgram.mock.calls.length).toBe(programs + 1);
   });
 
-  it('steps the fluid buffer for the dots preset', async () => {
-    const { fixture, host } = await create(true);
-    host.type.set('dots');
-    await fixture.whenStable();
-    intersect!([{ isIntersecting: true }]);
-
-    // Run one animation frame by hand.
-    const tick = vi.mocked(requestAnimationFrame).mock.calls.at(-1)![0];
-    tick(performance.now() + 1000);
-
-    expect(gl!.createFramebuffer).toHaveBeenCalledTimes(2);
-    expect(gl!.bindFramebuffer).toHaveBeenCalledWith(gl!.FRAMEBUFFER, expect.anything());
-    expect(gl!.drawArrays.mock.calls.length).toBeGreaterThanOrEqual(2);
-  });
-
-  it('gives the context back on destroy', async () => {
+  it('give the context back on destroy', async () => {
     const { fixture } = await create(true);
     const lose = vi.fn();
-    gl!.getExtension.mockReturnValue({ loseContext: lose } as never);
+    gl!.getExtension.mockReturnValue({ loseContext: lose });
 
     fixture.destroy();
     expect(lose).toHaveBeenCalled();
   });
+
+  it('only dots runs the fluid pass, and steps it each frame', async () => {
+    const mesh = await create(true);
+    await show(mesh.fixture, true);
+    expect(gl!.createFramebuffer).not.toHaveBeenCalled();
+    mesh.fixture.destroy();
+
+    const dots = await create(true, (host) => host.preset.set('dots'));
+    await show(dots.fixture, true);
+    const tick = frames().at(-1)![0];
+    tick(performance.now() + 1000);
+
+    expect(gl!.createFramebuffer).toHaveBeenCalledTimes(2);
+    expect(gl!.bindFramebuffer).toHaveBeenCalledWith(gl!.FRAMEBUFFER, expect.anything());
+  });
 });
 
-describe('ship shader programs', () => {
-  it('has a complete fragment shader for every type', () => {
-    const sources = __SHIP_SHADER_TYPES.map((type) => shipShaderFragment(type));
+describe('ShipShaderInputs', () => {
+  @Component({
+    template: '<i hidden></i>',
+    providers: [ShipShaderInputs],
+  })
+  class InputsHost {}
+
+  function inputsFor(style: string) {
+    const fixture = TestBed.createComponent(InputsHost);
+    const el: HTMLElement = fixture.nativeElement;
+    el.setAttribute('style', style);
+    const inputs = fixture.debugElement.injector.get(ShipShaderInputs);
+    return { fixture, el, inputs };
+  }
+
+  it('reads and clamps the --shader-* settings, falling back to the defaults', () => {
+    const { el, inputs } = inputsFor('--shader-speed: 3; --shader-grain: 5; --shader-fps: nope');
+    inputs.connect(el.querySelector('i')!);
+
+    expect(inputs.settings()).toMatchObject({ speed: 3, grain: 1, fps: 60, scale: 1 });
+  });
+
+  it('eases the pointer towards where it is over the host', () => {
+    const { el, inputs } = inputsFor('');
+    vi.spyOn(el, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, width: 100, height: 100 } as DOMRect);
+    inputs.connect(el.querySelector('i')!);
+    inputs.listen(true);
+
+    window.dispatchEvent(new MouseEvent('pointermove', { clientX: 75, clientY: 25 }));
+    for (let i = 0; i < 60; i++) inputs.follow(1 / 60);
+
+    const { mouse, hover } = inputs.pointer();
+    expect(mouse[0]).toBeCloseTo(0.75, 2);
+    expect(mouse[1]).toBeCloseTo(0.75, 2);
+    expect(hover).toBeGreaterThan(0.9);
+  });
+});
+
+describe('shader programs', () => {
+  const presets: [Type<unknown>, string][] = [
+    [ShipShaderMesh, SHIP_SHADER_MESH],
+    [ShipShaderAurora, SHIP_SHADER_AURORA],
+    [ShipShaderWaves, SHIP_SHADER_WAVES],
+    [ShipShaderDots, SHIP_SHADER_DOTS],
+    [ShipShaderGlow, SHIP_SHADER_GLOW],
+    [ShipShaderLines, SHIP_SHADER_LINES],
+  ];
+
+  it('every preset has its own complete fragment shader on top of the shared header', () => {
+    const sources = presets.map(([, source]) => source);
 
     for (const source of sources) {
       expect(source).toContain('void main()');
       expect(source).toContain('gl_FragColor');
-      expect(source).toContain('uniform vec3 u_c1;');
     }
+    expect(SHIP_SHADER_HEADER).toContain('uniform vec3 u_c1;');
     expect(new Set(sources).size).toBe(sources.length);
   });
 
-  it('returns null rather than throwing when WebGL cannot be created', () => {
-    const canvas = document.createElement('canvas');
-    expect(ShipShaderRenderer.create(canvas)).toBeNull();
+  it('ships no GLSL comments', () => {
+    for (const [, source] of presets) expect(SHIP_SHADER_HEADER + source).not.toMatch(/\/\/|\/\*/);
+  });
+
+  it('the renderer returns null rather than throwing when WebGL cannot be created', () => {
+    expect(ShipShaderRenderer.create(document.createElement('canvas'), SHIP_SHADER_MESH)).toBeNull();
   });
 });

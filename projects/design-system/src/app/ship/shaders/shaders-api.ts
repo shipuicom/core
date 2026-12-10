@@ -5,9 +5,20 @@ import { ApiReference } from '../../api-reference/api-reference';
   selector: 'app-shaders-api',
   imports: [ApiReference],
   template: `
-    <app-api-reference name="ShipShader" />
+    @for (name of names; track name) {
+      <app-api-reference [name]="name" />
+    }
   `,
   styleUrl: './shaders-tab.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export default class ShadersApi {}
+export default class ShadersApi {
+  names = [
+    'ShipShaderMesh',
+    'ShipShaderAurora',
+    'ShipShaderWaves',
+    'ShipShaderDots',
+    'ShipShaderGlow',
+    'ShipShaderLines',
+  ];
+}

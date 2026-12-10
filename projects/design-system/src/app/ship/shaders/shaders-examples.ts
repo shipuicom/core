@@ -1,12 +1,12 @@
 import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { __SHIP_SHADER_TYPES, ShipColor, ShipShaderType } from '@ship-ui/core';
+import { ShipColor } from '@ship-ui/core';
 import { ShipButtonGroup } from '@ship-ui/core/ship-button-group';
 import { ShipRangeSlider } from '@ship-ui/core/ship-range-slider';
 import { ShipToggle } from '@ship-ui/core/ship-toggle';
 import { Previewer } from '../../previewer/previewer';
 import { ShaderCustom } from './examples/shader-custom/shader-custom';
-import { ShaderSandbox } from './examples/shader-sandbox/shader-sandbox';
+import { ShaderPreset, ShaderSandbox } from './examples/shader-sandbox/shader-sandbox';
 
 @Component({
   selector: 'app-shaders-examples',
@@ -16,10 +16,10 @@ import { ShaderSandbox } from './examples/shader-sandbox/shader-sandbox';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export default class ShadersExamples {
-  types = __SHIP_SHADER_TYPES;
+  types: ShaderPreset[] = ['mesh', 'aurora', 'waves', 'dots', 'glow', 'lines'];
   colors: ShipColor[] = ['primary', 'accent', 'warn', 'error', 'success'];
 
-  type = signal<ShipShaderType>('mesh');
+  type = signal<ShaderPreset>('mesh');
   color = signal<ShipColor>('primary');
   interactive = signal(true);
   paused = signal(false);

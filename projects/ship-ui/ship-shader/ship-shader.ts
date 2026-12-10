@@ -1,401 +1,177 @@
 import {
   afterNextRender,
-  afterRenderEffect,
-  booleanAttribute,
-  ChangeDetectionStrategy,
-  Component,
+  computed,
   DestroyRef,
   DOCUMENT,
+  effect,
   ElementRef,
   inject,
-  input,
+  Signal,
   signal,
   untracked,
-  viewChild,
-  ViewEncapsulation,
 } from '@angular/core';
-import { shipComponentClasses, ShipColor, ShipShaderType } from '@ship-ui/core';
-import { ShipShaderRenderer, shipShaderColor } from './ship-shader-renderer';
+import { ShipShaderInputs } from './ship-shader-inputs';
+import { ShipShaderPassFactory, ShipShaderRenderer } from './ship-shader-renderer';
 
 // Never draw more than this many pixels, whatever the element size, DPR and `--shader-res`.
 const MAX_PIXELS = 2_000_000;
 // Wrap the clock so float precision stays fine on GPUs that only have mediump.
 const TIME_WRAP = 10_000;
 
-// The numeric custom properties: key, default, min, max. Read on every refresh, clamped to a sane range.
-const NUMBERS = [
-  ['speed', 1, 0, 20],
-  ['scale', 1, 0.05, 20],
-  ['intensity', 1, 0, 4],
-  ['grain', 0.04, 0, 1],
-  ['grain-speed', 0, 0, 30],
-  ['res', 0.6, 0.1, 2],
-  ['fps', 60, 1, 120],
-] as const;
+export interface ShipShaderOptions {
+  /** The preset's GLSL, appended to the shared header. */
+  fragment: string;
+  /** An extra pass to run before each frame, such as the fluid the dots preset reads. */
+  pass?: ShipShaderPassFactory;
+  interactive: Signal<boolean>;
+  paused: Signal<boolean>;
+}
 
-// The colour custom properties, in the order of the probe elements in the template.
-const COLORS = ['bg', 'c1', 'c2', 'c3', 'c4'] as const;
+/** What `shipShader` gives the component, mostly for its host bindings. */
+export interface ShipShaderRef {
+  /** True once the first frame is on screen; the canvas fades in over the CSS fallback. */
+  ready: Signal<boolean>;
+  /** True when WebGL is unavailable; the CSS fallback stays. */
+  unsupported: Signal<boolean>;
+  /** Re-read the `--shader-*` custom properties, after setting them from script. */
+  refresh(): void;
+}
 
 /**
- * An animated background drawn by a WebGL shader, with the content you put inside it on top. Pick a preset with `type`;
- * set the look with custom properties on the host (`--shader-c1`…`--shader-c4`, `--shader-bg`, `--shader-speed`,
- * `--shader-scale`, `--shader-intensity`, `--shader-grain`, `--shader-grain-speed`, `--shader-res`, `--shader-fps`), which default to the
- * theme's palette, and add `interactive` to make it follow the pointer.
- *
- * No dependencies. It draws at a reduced resolution, stops while scrolled out of view or in a hidden tab, renders a
- * single still frame for `prefers-reduced-motion`, and falls back to a CSS gradient of the same colours where WebGL is
- * unavailable.
- *
- * ```html
- * <sh-shader type="aurora" interactive>
- *   <h1>Ship faster</h1>
- * </sh-shader>
- * ```
+ * Draws a shader preset into the component's canvas. Call it from a field initialiser of a component that provides
+ * `ShipShaderInputs` and renders a `<canvas>` and a hidden `<i hidden>` colour probe before its content. The inputs
+ * service supplies colours, settings, size, pointer and visibility as signals; this runs the frame loop only while
+ * they say the shader is on screen and allowed to move.
  */
-@Component({
-  selector: 'sh-shader',
-  template: `
-    <canvas #canvas aria-hidden="true"></canvas>
-    <span #probes class="probes" aria-hidden="true">
-      <i></i>
-      <i></i>
-      <i></i>
-      <i></i>
-      <i></i>
-    </span>
-    <ng-content />
-  `,
-  styleUrl: './ship-shader.scss',
-  encapsulation: ViewEncapsulation.None,
-  changeDetection: ChangeDetectionStrategy.OnPush,
-  host: {
-    '[class]': 'hostClasses()',
-    '[attr.data-type]': 'type()',
-    '[class.ready]': 'ready()',
-    '[class.unsupported]': 'unsupported()',
-  },
-})
-export class ShipShader {
-  /** The preset: `mesh` gradient, `aurora` curtains, `waves` ribbons, a `dots` field, drifting `glow` orbs or contour `lines`. */
-  type = input<ShipShaderType>('mesh');
-  /** Palette colour the default `--shader-c*` read from (project default via `ShipConfig.shader.color`); primary when unset. */
-  color = input<ShipColor | null>(null);
-  /** Follow the pointer while it is over the shader. */
-  interactive = input(false, { transform: booleanAttribute });
-  /** Hold the current frame. */
-  paused = input(false, { transform: booleanAttribute });
+export function shipShader(options: ShipShaderOptions): ShipShaderRef {
+  const inputs = inject(ShipShaderInputs);
+  const el: HTMLElement = inject(ElementRef).nativeElement;
+  const document = inject(DOCUMENT);
 
-  hostClasses = shipComponentClasses('shader', { color: this.color });
+  const ready = signal(false);
+  const unsupported = signal(false);
+  const live = signal(false); // a renderer exists
+  let renderer: ShipShaderRenderer | null = null;
+  let canvas: HTMLCanvasElement | null = null;
+  let raf = 0;
+  let last = 0;
+  let time = 12; // not 0, so a still frame shows an interesting moment rather than the symmetric start
+  let grainTime = 0;
+  let pixelRatio = 1;
 
-  /** True once the first frame is on screen; the canvas fades in over the CSS fallback. */
-  ready = signal(false);
-  /** True when WebGL is unavailable; the CSS fallback stays. */
-  unsupported = signal(false);
+  const running = computed(
+    () => live() && inputs.visible() && !inputs.pageHidden() && !inputs.reducedMotion() && !options.paused()
+  );
 
-  #el: HTMLElement = inject(ElementRef).nativeElement;
-  #document = inject(DOCUMENT);
-  private canvas = viewChild.required<ElementRef<HTMLCanvasElement>>('canvas');
-  private probes = viewChild.required<ElementRef<HTMLElement>>('probes');
+  const draw = (dt = 0) => {
+    if (!renderer || !el.clientWidth || !el.clientHeight) return;
 
-  #renderer: ShipShaderRenderer | null = null;
-  #raf = 0;
-  #last = 0;
-  #time = 12; // not 0, so a still frame shows an interesting moment rather than the symmetric start
-  #grainTime = 0;
-  #pixelRatio = 1;
-
-  #visible = false;
-  #reducedMotion = false;
-  #pointer: { x: number; y: number } | null = null;
-  #mouse: [number, number] = [0.5, 0.5];
-  #hover = 0;
-  #velocity: [number, number] = [0, 0];
-
-  // Filled from the --shader-* custom properties by #readStyle before the first frame.
-  #style = {} as Record<(typeof NUMBERS)[number][0], number> & Record<(typeof COLORS)[number], number[]>;
-
-  // Every listener is registered with this signal, so destroying the component removes them all at once.
-  #abort = new AbortController();
-  #observers: { disconnect(): void }[] = [];
-  #pointerAbort: AbortController | null = null;
-
-  constructor() {
-    afterNextRender(() => this.#init());
-
-    // Inputs changed: the program, the colour class or the run state. Runs after the DOM has the new classes.
-    afterRenderEffect(() => {
-      const type = this.type();
-      this.hostClasses();
-      this.paused();
-      this.interactive();
-
-      untracked(() => {
-        if (!this.#renderer) return;
-        this.#use(type);
-        this.refresh();
-      });
+    renderer.render({
+      ...inputs.colors(),
+      ...inputs.settings(),
+      ...inputs.pointer(),
+      time,
+      dt,
+      pixelRatio,
+      grainTime,
     });
+    ready.set(true);
+  };
 
-    inject(DestroyRef).onDestroy(() => this.#destroy());
-  }
+  const tick = (now: number) => {
+    raf = requestAnimationFrame(tick);
+    const settings = inputs.settings();
 
-  /** Re-read the `--shader-*` custom properties. Theme switches are picked up automatically; call this after setting them from script. */
-  refresh() {
-    if (!this.#renderer) return;
-    this.#readStyle();
-    this.#resize();
-    this.#update();
-    this.#drawIfIdle();
-  }
+    // Cap the frame rate at --shader-fps; the small tolerance keeps 60 on 60 Hz screens.
+    const elapsed = now - last;
+    if (elapsed < 1000 / settings.fps - 2) return;
 
-  #init() {
-    const canvas = this.canvas().nativeElement;
-    const view = this.#document.defaultView;
-    if (!view) return;
+    const dt = Math.min(elapsed, 100) / 1000;
+    last = now;
+    time = (time + dt * settings.speed) % TIME_WRAP;
+    // Real time, not scaled by --shader-speed: the grain's own rate is set on its own.
+    grainTime = (grainTime + dt * settings.grainSpeed) % 1000;
+    inputs.follow(dt);
+    draw(dt);
+  };
 
-    this.#renderer = ShipShaderRenderer.create(canvas);
-    if (!this.#renderer || !this.#use(this.type())) {
-      this.unsupported.set(true);
-      return;
-    }
+  // Only cancels a frame that was scheduled, so it is safe on the server, where there is no animation frame API.
+  const stop = () => {
+    if (raf) cancelAnimationFrame(raf);
+    raf = 0;
+  };
 
-    const signal = this.#abort.signal;
-    const reduced = view.matchMedia('(prefers-reduced-motion: reduce)');
-    this.#reducedMotion = reduced.matches;
-    reduced.addEventListener(
-      'change',
-      () => {
-        this.#reducedMotion = reduced.matches;
-        this.#update();
-        this.#drawIfIdle();
-      },
-      { signal }
-    );
-    view.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => this.refresh(), { signal });
-    this.#document.addEventListener('visibilitychange', () => this.#update(), { signal });
+  const start = () => {
+    renderer = canvas && ShipShaderRenderer.create(canvas, options.fragment, options.pass);
+    unsupported.set(!renderer);
+    live.set(!!renderer);
+  };
 
-    const resize = new ResizeObserver(() => {
-      this.#resize();
-      this.#drawIfIdle();
+  afterNextRender(() => {
+    canvas = el.querySelector('canvas');
+    start();
+    if (!renderer || !canvas) return;
+
+    canvas.addEventListener('webglcontextlost', (event) => {
+      event.preventDefault();
+      stop();
+      live.set(false);
+      ready.set(false);
     });
-    resize.observe(this.#el);
+    canvas.addEventListener('webglcontextrestored', start);
+    inputs.connect(el.querySelector<HTMLElement>(':scope > i[hidden]')!);
+  });
 
-    const intersection = new IntersectionObserver(
-      ([entry]) => {
-        this.#visible = entry.isIntersecting;
-        this.#update();
-      },
-      { rootMargin: '100px' }
-    );
-    intersection.observe(this.#el);
+  // Run the loop, and follow the pointer, only while the shader is on screen and allowed to move.
+  effect(() => {
+    const on = running();
+    const interactive = options.interactive();
 
-    // Theme toggles flip a class on <html>; inline styles may set the custom properties.
-    const mutation = new MutationObserver(() => this.refresh());
-    mutation.observe(this.#document.documentElement, { attributes: true, attributeFilter: ['class', 'style'] });
-    mutation.observe(this.#el, { attributes: true, attributeFilter: ['style'] });
-    this.#observers.push(resize, intersection, mutation);
+    untracked(() => {
+      if (on && !raf) {
+        last = performance.now();
+        raf = requestAnimationFrame(tick);
+      } else if (!on) {
+        stop();
+      }
+      if (live()) inputs.listen(on && interactive);
+    });
+  });
 
-    canvas.addEventListener(
-      'webglcontextlost',
-      (event) => {
-        event.preventDefault();
-        this.#stop();
-        this.ready.set(false);
-      },
-      { signal }
-    );
-    canvas.addEventListener(
-      'webglcontextrestored',
-      () => {
-        this.#renderer = ShipShaderRenderer.create(canvas);
-        if (this.#renderer && this.#use(this.type())) this.refresh();
-      },
-      { signal }
-    );
+  // Size the drawing buffer. Each canvas pixel covers a whole n×n block of device pixels: a fractional stretch (say
+  // ×1.67) makes the browser resample the grain into a regular moiré, a whole one keeps it random.
+  effect(() => {
+    const { width, height } = inputs.size();
+    const { res } = inputs.settings();
+    if (!live() || !renderer || !canvas) return;
 
-    this.refresh();
-  }
-
-  #use(type: ShipShaderType): boolean {
-    const ok = !!this.#renderer?.use(type);
-    if (!ok) this.unsupported.set(true);
-    return ok;
-  }
-
-  #readStyle() {
-    const view = this.#document.defaultView!;
-    const css = view.getComputedStyle(this.#el);
-    const num = (name: string, fallback: number, min: number, max: number) => {
-      const value = parseFloat(css.getPropertyValue(name));
-      return Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback;
-    };
-
-    const s = this.#style;
-    for (const [key, fallback, min, max] of NUMBERS) s[key] = num(`--shader-${key}`, fallback, min, max);
-
-    // Each probe's `color` is one of the custom properties, so the browser resolves var(), light-dark(), color-mix().
-    Array.from(this.probes().nativeElement.children).forEach(
-      (probe, i) => (s[COLORS[i]] = shipShaderColor(view.getComputedStyle(probe).color))
-    );
-  }
-
-  #resize() {
-    const renderer = this.#renderer;
-    if (!renderer) return;
-
-    const width = this.#el.clientWidth;
-    const height = this.#el.clientHeight;
-    const dpr = this.#document.defaultView?.devicePixelRatio || 1;
-
-    // Each canvas pixel covers a whole n×n block of device pixels. A fractional stretch (say ×1.67) makes the browser
-    // resample the grain into a regular moiré; a whole one keeps it random.
-    const target = Math.min(dpr, 2) * this.#style.res;
-    let n = Math.max(1, Math.round(dpr / target));
+    const dpr = document.defaultView?.devicePixelRatio || 1;
+    let n = Math.max(1, Math.round(dpr / (Math.min(dpr, 2) * res)));
     while (n < 16 && width * height * (dpr / n) ** 2 > MAX_PIXELS) n++;
 
-    const ratio = dpr / n;
-    const w = Math.max(1, Math.ceil(width * ratio));
-    const h = Math.max(1, Math.ceil(height * ratio));
-
-    this.#pixelRatio = ratio;
+    pixelRatio = dpr / n;
+    const w = Math.max(1, Math.ceil(width * pixelRatio));
+    const h = Math.max(1, Math.ceil(height * pixelRatio));
     renderer.resize(w, h);
 
     // Size the element to the exact multiple (a hair past the host, which clips it) so the stretch stays whole.
-    const style = this.canvas().nativeElement.style;
-    style.width = `${(w * n) / dpr}px`;
-    style.height = `${(h * n) / dpr}px`;
-  }
+    canvas.style.width = `${(w * n) / dpr}px`;
+    canvas.style.height = `${(h * n) / dpr}px`;
+    untracked(() => raf || draw());
+  });
 
-  /** Start or stop the loop and the pointer listener to match visibility, the tab, `paused` and reduced motion. */
-  #update() {
-    const animate =
-      !!this.#renderer && this.#visible && !this.#document.hidden && !this.paused() && !this.#reducedMotion;
+  // Not animating (paused, reduced motion, off screen): repaint once when the colours or settings change.
+  effect(() => {
+    inputs.colors();
+    inputs.settings();
+    if (live()) untracked(() => raf || draw());
+  });
 
-    if (animate && !this.#raf) {
-      this.#last = performance.now();
-      this.#raf = requestAnimationFrame(this.#tick);
-    } else if (!animate) {
-      this.#stop();
-    }
+  inject(DestroyRef).onDestroy(() => {
+    stop();
+    renderer?.dispose();
+    renderer = null;
+  });
 
-    this.#listen(animate && this.interactive());
-  }
-
-  #tick = (now: number) => {
-    this.#raf = requestAnimationFrame(this.#tick);
-
-    // Cap the frame rate at --shader-fps; the small tolerance keeps 60 on 60 Hz screens.
-    const elapsed = now - this.#last;
-    if (elapsed < 1000 / this.#style.fps - 2) return;
-
-    const dt = Math.min(elapsed, 100) / 1000;
-    this.#last = now;
-    this.#time = (this.#time + dt * this.#style.speed) % TIME_WRAP;
-    // Real time, not scaled by --shader-speed: the grain's own rate is set on its own.
-    this.#grainTime = (this.#grainTime + dt * this.#style['grain-speed']) % 1000;
-    this.#follow(dt);
-    this.#draw(dt);
-  };
-
-  #stop() {
-    if (this.#raf) cancelAnimationFrame(this.#raf);
-    this.#raf = 0;
-  }
-
-  /** Ease the pointer uniforms towards where the pointer is, and the hover amount in or out. */
-  #follow(dt: number) {
-    let target = this.#mouse;
-    let hover = 0;
-
-    if (this.interactive() && this.#pointer) {
-      const rect = this.#el.getBoundingClientRect();
-      const x = (this.#pointer.x - rect.left) / rect.width;
-      const y = 1 - (this.#pointer.y - rect.top) / rect.height;
-
-      if (x >= 0 && x <= 1 && y >= 0 && y <= 1) {
-        target = [x, y];
-        hover = 1;
-      }
-    }
-
-    // Coming in from outside: start where the pointer is rather than gliding over from where it left.
-    const [px, py] = this.#hover < 0.02 ? target : this.#mouse;
-    const k = 1 - Math.exp(-dt * 10);
-    const x = px + (target[0] - px) * k;
-    const y = py + (target[1] - py) * k;
-
-    // Smoothed speed of the eased pointer in shader units per second, capped so a flick doesn't streak across.
-    let vx = dt > 0 ? (x - px) / dt : 0;
-    let vy = dt > 0 ? (y - py) / dt : 0;
-    const speed = Math.hypot(vx, vy);
-    if (speed > 2) {
-      vx *= 2 / speed;
-      vy *= 2 / speed;
-    }
-    const kv = 1 - Math.exp(-dt * 8);
-    this.#velocity = [
-      this.#velocity[0] + (vx - this.#velocity[0]) * kv,
-      this.#velocity[1] + (vy - this.#velocity[1]) * kv,
-    ];
-
-    this.#mouse = [x, y];
-    this.#hover += (hover - this.#hover) * (1 - Math.exp(-dt * 4));
-  }
-
-  // The pointer is tracked on the window, not the host: a background usually sits under the content that receives it.
-  #onPointer = (event: PointerEvent) => {
-    this.#pointer = { x: event.clientX, y: event.clientY };
-  };
-
-  #onPointerOut = (event: PointerEvent) => {
-    if (!event.relatedTarget) this.#pointer = null;
-  };
-
-  #listen(on: boolean) {
-    const view = this.#document.defaultView;
-    if (!view || on === !!this.#pointerAbort) return;
-
-    if (on) {
-      this.#pointerAbort = new AbortController();
-      const options = { passive: true, signal: this.#pointerAbort.signal };
-      view.addEventListener('pointermove', this.#onPointer, options);
-      view.addEventListener('pointerout', this.#onPointerOut, options);
-    } else {
-      this.#pointerAbort!.abort();
-      this.#pointerAbort = null;
-      this.#pointer = null;
-    }
-  }
-
-  /** Not animating (paused, reduced motion, off screen): still paint one frame so the shader shows its current state. */
-  #drawIfIdle() {
-    if (!this.#raf) this.#draw();
-  }
-
-  #draw(dt = 0) {
-    const renderer = this.#renderer;
-    if (!renderer || !this.#el.clientWidth || !this.#el.clientHeight) return;
-
-    renderer.render({
-      ...this.#style,
-      time: this.#time,
-      dt,
-      mouse: this.#mouse,
-      velocity: this.#velocity,
-      hover: this.#hover,
-      pixelRatio: this.#pixelRatio,
-      grainTime: this.#grainTime,
-    });
-
-    if (!this.ready()) this.ready.set(true);
-  }
-
-  #destroy() {
-    this.#stop();
-    this.#listen(false);
-    this.#abort.abort();
-    this.#observers.forEach((observer) => observer.disconnect());
-    this.#renderer?.dispose();
-    this.#renderer = null;
-  }
+  return { ready, unsupported, refresh: () => inputs.refresh() };
 }

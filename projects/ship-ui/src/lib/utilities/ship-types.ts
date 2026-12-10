@@ -147,6 +147,3 @@ export type ShipBreadcrumbsSize = (typeof __SHIP_BREADCRUMBS_SIZES)[number];
 
 export const __SHIP_CHAT_VARIANTS = ['type-b', 'type-c', ''] as const;
 export type ShipChatVariant = (typeof __SHIP_CHAT_VARIANTS)[number];
-
-export const __SHIP_SHADER_TYPES = ['mesh', 'aurora', 'waves', 'dots', 'glow', 'lines'] as const;
-export type ShipShaderType = (typeof __SHIP_SHADER_TYPES)[number];

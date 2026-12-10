@@ -1,9 +1,9 @@
 import { ChangeDetectionStrategy, Component } from '@angular/core';
-import { ShipShader } from '@ship-ui/core/ship-shader';
+import { ShipShaderMesh } from '@ship-ui/core/ship-shader';
 
 @Component({
   selector: 'app-shader-custom',
-  imports: [ShipShader],
+  imports: [ShipShaderMesh],
   templateUrl: './shader-custom.html',
   styleUrl: './shader-custom.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

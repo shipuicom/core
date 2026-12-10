@@ -1,4 +1,8 @@
-<app-previewer path="/shaders/examples/shader-gallery/shader-gallery" title="Presets" tag="sh-shader" class="no-space">
+<app-previewer
+  path="/shaders/examples/shader-gallery/shader-gallery"
+  title="Presets"
+  tag="sh-shader-*"
+  class="no-space">
   <app-shader-gallery />
 </app-previewer>
 
@@ -10,26 +14,23 @@
   <section>
     <h4>A background you drop content into</h4>
     <p>
-      <code>&lt;sh-shader&gt;</code>
-      from
+      Each preset is its own component in
       <code>@ship-ui/core/ship-shader</code>
-      paints an animated background and keeps whatever you put inside it on top. Pick a preset with
-      <code>type</code>
       :
-      <code>mesh</code>
+      <code>&lt;sh-shader-mesh&gt;</code>
       ,
-      <code>aurora</code>
+      <code>&lt;sh-shader-aurora&gt;</code>
       ,
-      <code>waves</code>
+      <code>&lt;sh-shader-waves&gt;</code>
       ,
-      <code>dots</code>
+      <code>&lt;sh-shader-dots&gt;</code>
       ,
-      <code>glow</code>
-      or
-      <code>lines</code>
-      . Add
+      <code>&lt;sh-shader-glow&gt;</code>
+      and
+      <code>&lt;sh-shader-lines&gt;</code>
+      . It paints an animated background and keeps whatever you put inside it on top. Add
       <code>interactive</code>
-      and it follows the pointer.
+      and it follows the pointer. Import only the presets you use: the others don't end up in your bundle.
     </p>
   </section>
 

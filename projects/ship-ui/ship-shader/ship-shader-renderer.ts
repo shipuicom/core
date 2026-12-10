@@ -1,15 +1,9 @@
-import { ShipShaderType } from '@ship-ui/core';
-import {
-  SHIP_SHADER_FLOW,
-  SHIP_SHADER_FLOW_TYPES,
-  SHIP_SHADER_VERTEX,
-  shipShaderFragment,
-} from './ship-shader-programs';
+import { SHIP_SHADER_HEADER, SHIP_SHADER_VERTEX } from './ship-shader-programs';
 
 /** Everything a frame needs. Colours are 0..1 sRGB triples. */
 export interface ShipShaderFrame {
   time: number;
-  /** Seconds since the last frame; 0 for a still frame, which leaves the fluid as it is. */
+  /** Seconds since the last frame; 0 for a still frame. */
   dt: number;
   mouse: number[];
   /** Pointer velocity in 0..1 units per second, smoothed. */
@@ -28,26 +22,19 @@ export interface ShipShaderFrame {
   grainTime: number;
 }
 
-type Uniforms = Record<string, WebGLUniformLocation | null>;
-
-interface Program {
-  program: WebGLProgram;
-  uniforms: Uniforms;
-  flow: boolean;
+/**
+ * An extra GPU pass that runs before each frame, such as the fluid the dots preset reads. `step` leaves its result
+ * bound to texture unit 0 and returns whether it did; the preset's program reads it as `u_flow`.
+ */
+export interface ShipShaderPass {
+  step(frame: ShipShaderFrame): boolean;
+  resize(): void;
+  dispose(): void;
 }
 
-/** The fluid's two ping-pong buffers, sized at most FLOW_SIZE on the long side: it is smooth, so it can be small. */
-interface Flow {
-  program: WebGLProgram;
-  uniforms: Uniforms;
-  textures: WebGLTexture[];
-  buffers: WebGLFramebuffer[];
-  width: number;
-  height: number;
-  read: number;
-}
+export type ShipShaderPassFactory = (renderer: ShipShaderRenderer) => ShipShaderPass | null;
 
-const FLOW_SIZE = 128;
+export type ShipShaderUniforms = Record<string, WebGLUniformLocation | null>;
 
 // The cheapest context that does the job: no alpha, depth or MSAA, and a hint for the integrated GPU. Stencil and
 // preserveDrawingBuffer are already off by default.
@@ -59,29 +46,32 @@ const CONTEXT: WebGLContextAttributes = {
 };
 
 /**
- * A minimal WebGL 1 renderer for the `sh-shader` presets: one full-screen triangle, one fragment program per preset
- * (compiled on first use, then cached), a handful of uniforms. No dependencies and nothing framework specific, so it
- * can also drive a canvas outside Angular.
+ * A minimal WebGL 1 renderer for one shader preset: one full-screen triangle, one fragment program, a handful of
+ * uniforms. No dependencies and nothing framework specific, so it can also drive a canvas outside Angular.
  */
 export class ShipShaderRenderer {
   readonly gl: WebGLRenderingContext;
-  #programs = new Map<ShipShaderType, Program>();
-  #current: Program | null = null;
   #vertex: WebGLShader;
   #buffer: WebGLBuffer;
-  #flow: Flow | null | undefined; // undefined: not tried yet; null: unavailable
+  #program: WebGLProgram;
+  #uniforms: ShipShaderUniforms;
+  #pass: ShipShaderPass | null;
 
-  /** `null` when the browser has no WebGL or the context cannot be created; the caller keeps its CSS fallback. */
-  static create(canvas: HTMLCanvasElement): ShipShaderRenderer | null {
+  /**
+   * `null` when the browser has no WebGL, the context cannot be created or the shader does not compile; the caller
+   * keeps its CSS fallback. `fragment` is the preset's GLSL, appended to the shared header.
+   */
+  static create(canvas: HTMLCanvasElement, fragment: string, pass?: ShipShaderPassFactory): ShipShaderRenderer | null {
     try {
       const gl = canvas.getContext('webgl', CONTEXT);
-      return gl ? new ShipShaderRenderer(gl) : null;
-    } catch {
+      return gl ? new ShipShaderRenderer(gl, fragment, pass) : null;
+    } catch (error) {
+      console.warn('sh-shader: WebGL is unavailable or the shader did not compile', error);
       return null;
     }
   }
 
-  private constructor(gl: WebGLRenderingContext) {
+  private constructor(gl: WebGLRenderingContext, fragment: string, pass?: ShipShaderPassFactory) {
     this.gl = gl;
     this.#vertex = compile(gl, gl.VERTEX_SHADER, SHIP_SHADER_VERTEX);
 
@@ -89,29 +79,40 @@ export class ShipShaderRenderer {
     this.#buffer = gl.createBuffer()!;
     gl.bindBuffer(gl.ARRAY_BUFFER, this.#buffer);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-  }
-
-  /** Switch to a preset, compiling it the first time. Returns false if it failed to compile. */
-  use(type: ShipShaderType): boolean {
-    const gl = this.gl;
-    let entry = this.#programs.get(type);
-
-    if (!entry) {
-      try {
-        entry = { ...this.#link(shipShaderFragment(type)), flow: SHIP_SHADER_FLOW_TYPES.includes(type) };
-        this.#programs.set(type, entry);
-      } catch (error) {
-        console.warn(`sh-shader: the "${type}" shader did not compile`, error);
-        return false;
-      }
-    }
-
-    this.#current = entry;
-    gl.useProgram(entry.program);
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.#buffer);
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-    return true;
+
+    const { program, uniforms } = this.link(SHIP_SHADER_HEADER + fragment);
+    this.#program = program;
+    this.#uniforms = uniforms;
+    this.#pass = pass?.(this) ?? null;
+  }
+
+  /** Compile a fragment shader against the shared vertex shader and look up its active uniforms. Throws on failure. */
+  link(source: string): { program: WebGLProgram; uniforms: ShipShaderUniforms } {
+    const gl = this.gl;
+    const fragment = compile(gl, gl.FRAGMENT_SHADER, source);
+    const program = gl.createProgram()!;
+
+    gl.attachShader(program, this.#vertex);
+    gl.attachShader(program, fragment);
+    gl.bindAttribLocation(program, 0, 'a_pos');
+    gl.linkProgram(program);
+    gl.deleteShader(fragment);
+
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+      throw new Error(gl.getProgramInfoLog(program) ?? 'link failed');
+    }
+
+    // Read the names from the program itself rather than keeping a list in sync with the GLSL.
+    const uniforms: ShipShaderUniforms = {};
+    const count = gl.getProgramParameter(program, gl.ACTIVE_UNIFORMS) as number;
+    for (let i = 0; i < count; i++) {
+      const name = gl.getActiveUniform(program, i)!.name;
+      uniforms[name] = gl.getUniformLocation(program, name);
+    }
+
+    return { program, uniforms };
   }
 
   /** Size the drawing buffer in device pixels. Cheap when nothing changed. */
@@ -126,20 +127,17 @@ export class ShipShaderRenderer {
     }
 
     this.gl.viewport(0, 0, w, h);
-    if (this.#flow) this.#sizeFlow(this.#flow);
+    this.#pass?.resize();
   }
 
   render(frame: ShipShaderFrame) {
     const gl = this.gl;
-    const current = this.#current;
-    if (!current) return;
-    const u = current.uniforms;
+    const u = this.#uniforms;
+    const pass = !!this.#pass?.step(frame);
 
-    const flow = current.flow && this.#stepFlow(frame);
-    gl.useProgram(current.program);
+    gl.useProgram(this.#program);
     gl.uniform1i(u['u_flow'], 0);
-    gl.uniform1f(u['u_flow_on'], flow ? 1 : 0);
-
+    gl.uniform1f(u['u_flow_on'], pass ? 1 : 0);
     gl.uniform2f(u['u_res'], gl.drawingBufferWidth, gl.drawingBufferHeight);
     gl.uniform1f(u['u_px'], frame.pixelRatio);
     gl.uniform1f(u['u_time'], frame.time);
@@ -158,138 +156,13 @@ export class ShipShaderRenderer {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
-  /** Compile a fragment shader against the shared vertex shader and look up its active uniforms. Throws on failure. */
-  #link(source: string): { program: WebGLProgram; uniforms: Uniforms } {
-    const gl = this.gl;
-    const fragment = compile(gl, gl.FRAGMENT_SHADER, source);
-    const program = gl.createProgram()!;
-
-    gl.attachShader(program, this.#vertex);
-    gl.attachShader(program, fragment);
-    gl.bindAttribLocation(program, 0, 'a_pos');
-    gl.linkProgram(program);
-    gl.deleteShader(fragment);
-
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-      throw new Error(gl.getProgramInfoLog(program) ?? 'link failed');
-    }
-
-    // Read the names from the program itself rather than keeping a list in sync with the GLSL.
-    const uniforms: Uniforms = {};
-    const count = gl.getProgramParameter(program, gl.ACTIVE_UNIFORMS) as number;
-    for (let i = 0; i < count; i++) {
-      const name = gl.getActiveUniform(program, i)!.name;
-      uniforms[name] = gl.getUniformLocation(program, name);
-    }
-
-    return { program, uniforms };
-  }
-
-  /** Advance the fluid one step (none for a still frame) and leave its latest state bound to texture unit 0. */
-  #stepFlow(frame: ShipShaderFrame): Flow | null {
-    if (this.#flow === undefined) this.#flow = this.#createFlow();
-    const flow = this.#flow;
-    if (!flow) return null;
-
-    const gl = this.gl;
-    gl.activeTexture(gl.TEXTURE0);
-
-    if (frame.dt > 0) {
-      const u = flow.uniforms;
-      const write = 1 - flow.read;
-
-      gl.useProgram(flow.program);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, flow.buffers[write]);
-      gl.viewport(0, 0, flow.width, flow.height);
-      gl.bindTexture(gl.TEXTURE_2D, flow.textures[flow.read]);
-      gl.uniform1i(u['u_flow'], 0);
-      gl.uniform2f(u['u_flow_res'], flow.width, flow.height);
-      gl.uniform1f(u['u_aspect'], flow.width / flow.height);
-      gl.uniform1f(u['u_dt'], Math.min(frame.dt, 1 / 30));
-      gl.uniform2fv(u['u_mouse'], frame.mouse);
-      gl.uniform2fv(u['u_vel'], frame.velocity);
-      gl.uniform1f(u['u_hover'], frame.hover);
-      gl.uniform1f(u['u_scale'], frame.scale);
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
-
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-      gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
-      flow.read = write;
-    }
-
-    gl.bindTexture(gl.TEXTURE_2D, flow.textures[flow.read]);
-    return flow;
-  }
-
-  #createFlow(): Flow | null {
-    const gl = this.gl;
-    try {
-      const flow: Flow = { ...this.#link(SHIP_SHADER_FLOW), textures: [], buffers: [], width: 0, height: 0, read: 0 };
-
-      for (let i = 0; i < 2; i++) {
-        const texture = gl.createTexture()!;
-        gl.bindTexture(gl.TEXTURE_2D, texture);
-        for (const [key, value] of [
-          [gl.TEXTURE_MIN_FILTER, gl.LINEAR],
-          [gl.TEXTURE_MAG_FILTER, gl.LINEAR],
-          [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE],
-          [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE],
-        ]) {
-          gl.texParameteri(gl.TEXTURE_2D, key, value);
-        }
-        flow.textures.push(texture);
-        flow.buffers.push(gl.createFramebuffer()!);
-      }
-      this.#sizeFlow(flow);
-
-      gl.bindFramebuffer(gl.FRAMEBUFFER, flow.buffers[0]);
-      const complete = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-      if (!complete) throw new Error('framebuffer incomplete');
-
-      return flow;
-    } catch (error) {
-      // The pattern still draws and animates; it just doesn't react to the pointer.
-      console.warn('sh-shader: the fluid buffer is unavailable', error);
-      return null;
-    }
-  }
-
-  /** Match the buffers to the canvas's aspect ratio and reset them to rest. */
-  #sizeFlow(flow: Flow) {
-    const gl = this.gl;
-    const k = FLOW_SIZE / Math.max(gl.drawingBufferWidth, gl.drawingBufferHeight, 1);
-    const width = Math.max(8, Math.ceil(gl.drawingBufferWidth * k));
-    const height = Math.max(8, Math.ceil(gl.drawingBufferHeight * k));
-    if (width === flow.width && height === flow.height) return;
-
-    // 128 is 0.5 in 8 bits: no velocity, no displacement.
-    const rest = new Uint8Array(width * height * 4).fill(128);
-    for (let i = 0; i < 2; i++) {
-      gl.bindTexture(gl.TEXTURE_2D, flow.textures[i]);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, rest);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, flow.buffers[i]);
-      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, flow.textures[i], 0);
-    }
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    flow.width = width;
-    flow.height = height;
-  }
-
   /** Free the GPU resources and give the context back, so pages with many shaders don't hit the context limit. */
   dispose() {
     const gl = this.gl;
-    const flow = this.#flow;
 
-    if (flow) {
-      gl.deleteProgram(flow.program);
-      flow.textures.forEach((texture) => gl.deleteTexture(texture));
-      flow.buffers.forEach((buffer) => gl.deleteFramebuffer(buffer));
-    }
-    this.#flow = null;
-
-    this.#programs.forEach(({ program }) => gl.deleteProgram(program));
-    this.#programs.clear();
+    this.#pass?.dispose();
+    this.#pass = null;
+    gl.deleteProgram(this.#program);
     gl.deleteShader(this.#vertex);
     gl.deleteBuffer(this.#buffer);
     gl.getExtension('WEBGL_lose_context')?.loseContext();
@@ -317,7 +190,7 @@ let colorContext: CanvasRenderingContext2D | null | undefined;
  * Any CSS colour the browser understands (hex, rgb, hsl, oklch, color-mix, …) as a 0..1 sRGB triple, by painting it
  * into a 1×1 canvas. Unparseable input gives black.
  */
-export function shipShaderColor(css: string): [number, number, number] {
+export function shipShaderColor(css: string): number[] {
   if (colorContext === undefined) {
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = 1;

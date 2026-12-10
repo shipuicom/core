@@ -1,7 +1,12 @@
 @use 'helpers' as *;
 
 @layer ship {
-  sh-shader {
+  sh-shader-aurora,
+  sh-shader-dots,
+  sh-shader-glow,
+  sh-shader-lines,
+  sh-shader-mesh,
+  sh-shader-waves {
     // Colours: any CSS colour, var(), light-dark() or color-mix() works.
     --shader-bg: var(--base-1);
     --shader-c1: var(--c-9, var(--primary-9));
@@ -45,10 +50,6 @@
       var(--shader-bg);
 
     // Presets with hard edges need full resolution to stay crisp.
-    &[data-type='dots'],
-    &[data-type='lines'] {
-      --shader-res: 1;
-    }
 
     > canvas {
       position: absolute;
@@ -68,35 +69,16 @@
       opacity: 1;
     }
 
-    // Hidden elements whose `color` is each colour token, so the browser resolves them for the renderer.
-    > .probes {
-      display: none;
-
-      > :nth-child(1) {
-        color: var(--shader-bg);
-      }
-
-      > :nth-child(2) {
-        color: var(--shader-c1);
-      }
-
-      > :nth-child(3) {
-        color: var(--shader-c2);
-      }
-
-      > :nth-child(4) {
-        color: var(--shader-c3);
-      }
-
-      > :nth-child(5) {
-        color: var(--shader-c4);
-      }
-    }
-
     @media (prefers-reduced-motion: reduce) {
       > canvas {
         transition: none;
       }
     }
+  }
+
+  // Presets with hard edges need full resolution to stay crisp.
+  sh-shader-dots,
+  sh-shader-lines {
+    --shader-res: 1;
   }
 }

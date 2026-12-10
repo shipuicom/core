@@ -1,10 +1,38 @@
 <div class="gallery">
-  @for (preset of presets; track preset.type) {
-    <sh-shader [type]="preset.type" interactive>
-      <div class="label">
-        <b>{{ preset.type }}</b>
-        <span>{{ preset.text }}</span>
-      </div>
-    </sh-shader>
-  }
+  <sh-shader-mesh class="tile" interactive>
+    <div class="label">
+      <b>Mesh</b>
+      <span>Four colours melting into each other</span>
+    </div>
+  </sh-shader-mesh>
+  <sh-shader-aurora class="tile" interactive>
+    <div class="label">
+      <b>Aurora</b>
+      <span>Curtains of light with rays</span>
+    </div>
+  </sh-shader-aurora>
+  <sh-shader-waves class="tile" interactive>
+    <div class="label">
+      <b>Waves</b>
+      <span>Ribbons that glow where the pointer passes</span>
+    </div>
+  </sh-shader-waves>
+  <sh-shader-dots class="tile" interactive>
+    <div class="label">
+      <b>Dots</b>
+      <span>A dot pattern on a fluid the pointer stirs</span>
+    </div>
+  </sh-shader-dots>
+  <sh-shader-glow class="tile" interactive>
+    <div class="label">
+      <b>Glow</b>
+      <span>Soft orbs and a light that trails the pointer</span>
+    </div>
+  </sh-shader-glow>
+  <sh-shader-lines class="tile" interactive>
+    <div class="label">
+      <b>Lines</b>
+      <span>Contour lines flowing over a shifting terrain</span>
+    </div>
+  </sh-shader-lines>
 </div>

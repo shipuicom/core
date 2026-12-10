@@ -12,7 +12,7 @@
   padding: p2r(20);
 }
 
-sh-shader {
+.tile {
   height: p2r(220);
   border-radius: var(--shape-4);
   border: 1px solid rgb(from var(--base-12) r g b / 0.09);
@@ -31,7 +31,6 @@ sh-shader {
   b {
     font: var(--paragraph-20B);
     color: var(--base-12);
-    text-transform: capitalize;
   }
 
   span {
