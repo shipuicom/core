@@ -22,6 +22,20 @@ const MAX_PIXELS = 2_000_000;
 // Wrap the clock so float precision stays fine on GPUs that only have mediump.
 const TIME_WRAP = 10_000;
 
+// The numeric custom properties: key, default, min, max. Read on every refresh, clamped to a sane range.
+const NUMBERS = [
+  ['speed', 1, 0, 20],
+  ['scale', 1, 0.05, 20],
+  ['intensity', 1, 0, 4],
+  ['grain', 0.04, 0, 1],
+  ['grain-speed', 0, 0, 30],
+  ['res', 0.6, 0.1, 2],
+  ['fps', 60, 1, 120],
+] as const;
+
+// The colour custom properties, in the order of the probe elements in the template.
+const COLORS = ['bg', 'c1', 'c2', 'c3', 'c4'] as const;
+
 /**
  * An animated background drawn by a WebGL shader, with the content you put inside it on top. Pick a preset with `type`;
  * set the look with custom properties on the host (`--shader-c1`…`--shader-c4`, `--shader-bg`, `--shader-speed`,
@@ -92,28 +106,18 @@ export class ShipShader {
 
   #visible = false;
   #reducedMotion = false;
-  #listening = false;
   #pointer: { x: number; y: number } | null = null;
   #mouse: [number, number] = [0.5, 0.5];
   #hover = 0;
   #velocity: [number, number] = [0, 0];
 
-  #style = {
-    speed: 1,
-    scale: 1,
-    intensity: 1,
-    grain: 0.04,
-    grainSpeed: 0,
-    res: 0.6,
-    fps: 60,
-    bg: [0, 0, 0] as number[],
-    c1: [0, 0, 0] as number[],
-    c2: [0, 0, 0] as number[],
-    c3: [0, 0, 0] as number[],
-    c4: [0, 0, 0] as number[],
-  };
+  // Filled from the --shader-* custom properties by #readStyle before the first frame.
+  #style = {} as Record<(typeof NUMBERS)[number][0], number> & Record<(typeof COLORS)[number], number[]>;
 
-  #cleanup: (() => void)[] = [];
+  // Every listener is registered with this signal, so destroying the component removes them all at once.
+  #abort = new AbortController();
+  #observers: { disconnect(): void }[] = [];
+  #pointerAbort: AbortController | null = null;
 
   constructor() {
     afterNextRender(() => this.#init());
@@ -155,17 +159,20 @@ export class ShipShader {
       return;
     }
 
+    const signal = this.#abort.signal;
     const reduced = view.matchMedia('(prefers-reduced-motion: reduce)');
-    const scheme = view.matchMedia('(prefers-color-scheme: dark)');
     this.#reducedMotion = reduced.matches;
-    const onMotion = () => {
-      this.#reducedMotion = reduced.matches;
-      this.#update();
-      this.#drawIfIdle();
-    };
-    const onScheme = () => this.refresh();
-    reduced.addEventListener('change', onMotion);
-    scheme.addEventListener('change', onScheme);
+    reduced.addEventListener(
+      'change',
+      () => {
+        this.#reducedMotion = reduced.matches;
+        this.#update();
+        this.#drawIfIdle();
+      },
+      { signal }
+    );
+    view.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => this.refresh(), { signal });
+    this.#document.addEventListener('visibilitychange', () => this.#update(), { signal });
 
     const resize = new ResizeObserver(() => {
       this.#resize();
@@ -186,31 +193,24 @@ export class ShipShader {
     const mutation = new MutationObserver(() => this.refresh());
     mutation.observe(this.#document.documentElement, { attributes: true, attributeFilter: ['class', 'style'] });
     mutation.observe(this.#el, { attributes: true, attributeFilter: ['style'] });
+    this.#observers.push(resize, intersection, mutation);
 
-    const onVisibility = () => this.#update();
-    this.#document.addEventListener('visibilitychange', onVisibility);
-
-    const onLost = (event: Event) => {
-      event.preventDefault();
-      this.#stop();
-      this.ready.set(false);
-    };
-    const onRestored = () => {
-      this.#renderer = ShipShaderRenderer.create(canvas);
-      if (this.#renderer && this.#use(this.type())) this.refresh();
-    };
-    canvas.addEventListener('webglcontextlost', onLost);
-    canvas.addEventListener('webglcontextrestored', onRestored);
-
-    this.#cleanup.push(
-      () => reduced.removeEventListener('change', onMotion),
-      () => scheme.removeEventListener('change', onScheme),
-      () => resize.disconnect(),
-      () => intersection.disconnect(),
-      () => mutation.disconnect(),
-      () => this.#document.removeEventListener('visibilitychange', onVisibility),
-      () => canvas.removeEventListener('webglcontextlost', onLost),
-      () => canvas.removeEventListener('webglcontextrestored', onRestored)
+    canvas.addEventListener(
+      'webglcontextlost',
+      (event) => {
+        event.preventDefault();
+        this.#stop();
+        this.ready.set(false);
+      },
+      { signal }
+    );
+    canvas.addEventListener(
+      'webglcontextrestored',
+      () => {
+        this.#renderer = ShipShaderRenderer.create(canvas);
+        if (this.#renderer && this.#use(this.type())) this.refresh();
+      },
+      { signal }
     );
 
     this.refresh();
@@ -231,19 +231,12 @@ export class ShipShader {
     };
 
     const s = this.#style;
-    s.speed = num('--shader-speed', 1, 0, 20);
-    s.scale = num('--shader-scale', 1, 0.05, 20);
-    s.intensity = num('--shader-intensity', 1, 0, 4);
-    s.grain = num('--shader-grain', 0.04, 0, 1);
-    s.grainSpeed = num('--shader-grain-speed', 0, 0, 30);
-    s.res = num('--shader-res', 0.6, 0.1, 2);
-    s.fps = num('--shader-fps', 60, 1, 120);
+    for (const [key, fallback, min, max] of NUMBERS) s[key] = num(`--shader-${key}`, fallback, min, max);
 
     // Each probe's `color` is one of the custom properties, so the browser resolves var(), light-dark(), color-mix().
-    const [bg, c1, c2, c3, c4] = Array.from(this.probes().nativeElement.children, (probe) =>
-      shipShaderColor(view.getComputedStyle(probe).color)
+    Array.from(this.probes().nativeElement.children).forEach(
+      (probe, i) => (s[COLORS[i]] = shipShaderColor(view.getComputedStyle(probe).color))
     );
-    Object.assign(s, { bg, c1, c2, c3, c4 });
   }
 
   #resize() {
@@ -299,7 +292,7 @@ export class ShipShader {
     this.#last = now;
     this.#time = (this.#time + dt * this.#style.speed) % TIME_WRAP;
     // Real time, not scaled by --shader-speed: the grain's own rate is set on its own.
-    this.#grainTime = (this.#grainTime + dt * this.#style.grainSpeed) % 1000;
+    this.#grainTime = (this.#grainTime + dt * this.#style['grain-speed']) % 1000;
     this.#follow(dt);
     this.#draw(dt);
   };
@@ -360,15 +353,16 @@ export class ShipShader {
 
   #listen(on: boolean) {
     const view = this.#document.defaultView;
-    if (!view || on === this.#listening) return;
+    if (!view || on === !!this.#pointerAbort) return;
 
-    this.#listening = on;
     if (on) {
-      view.addEventListener('pointermove', this.#onPointer, { passive: true });
-      view.addEventListener('pointerout', this.#onPointerOut, { passive: true });
+      this.#pointerAbort = new AbortController();
+      const options = { passive: true, signal: this.#pointerAbort.signal };
+      view.addEventListener('pointermove', this.#onPointer, options);
+      view.addEventListener('pointerout', this.#onPointerOut, options);
     } else {
-      view.removeEventListener('pointermove', this.#onPointer);
-      view.removeEventListener('pointerout', this.#onPointerOut);
+      this.#pointerAbort!.abort();
+      this.#pointerAbort = null;
       this.#pointer = null;
     }
   }
@@ -382,22 +376,14 @@ export class ShipShader {
     const renderer = this.#renderer;
     if (!renderer || !this.#el.clientWidth || !this.#el.clientHeight) return;
 
-    const s = this.#style;
     renderer.render({
+      ...this.#style,
       time: this.#time,
       dt,
       mouse: this.#mouse,
       velocity: this.#velocity,
       hover: this.#hover,
       pixelRatio: this.#pixelRatio,
-      bg: s.bg,
-      c1: s.c1,
-      c2: s.c2,
-      c3: s.c3,
-      c4: s.c4,
-      scale: s.scale,
-      intensity: s.intensity,
-      grain: s.grain,
       grainTime: this.#grainTime,
     });
 
@@ -407,8 +393,8 @@ export class ShipShader {
   #destroy() {
     this.#stop();
     this.#listen(false);
-    for (const fn of this.#cleanup) fn();
-    this.#cleanup = [];
+    this.#abort.abort();
+    this.#observers.forEach((observer) => observer.disconnect());
     this.#renderer?.dispose();
     this.#renderer = null;
   }

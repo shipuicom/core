@@ -13,9 +13,9 @@ export class ShaderGallery {
   presets: { type: ShipShaderType; text: string }[] = [
     { type: 'mesh', text: 'Four colours melting into each other' },
     { type: 'aurora', text: 'Curtains of light with rays' },
-    { type: 'waves', text: 'Layered ribbons that bend to the pointer' },
-    { type: 'dots', text: 'A dot field that swells around the pointer' },
-    { type: 'glow', text: 'Soft orbs, one follows the pointer' },
-    { type: 'lines', text: 'Contour lines over a moving terrain' },
+    { type: 'waves', text: 'Ribbons that glow where the pointer passes' },
+    { type: 'dots', text: 'A dot pattern on a fluid the pointer stirs' },
+    { type: 'glow', text: 'Soft orbs and a light that trails the pointer' },
+    { type: 'lines', text: 'Contour lines flowing over a shifting terrain' },
   ];
 }
