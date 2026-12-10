@@ -62,11 +62,16 @@ export class ShipShaderRenderer {
    * keeps its CSS fallback. `fragment` is the preset's GLSL, appended to the shared header.
    */
   static create(canvas: HTMLCanvasElement, fragment: string, pass?: ShipShaderPassFactory): ShipShaderRenderer | null {
+    let gl: WebGLRenderingContext | null = null;
+
     try {
-      const gl = canvas.getContext('webgl', CONTEXT);
+      gl = canvas.getContext('webgl', CONTEXT);
       return gl ? new ShipShaderRenderer(gl, fragment, pass) : null;
     } catch (error) {
       console.warn('sh-shader: WebGL is unavailable or the shader did not compile', error);
+      // Give the context back (which frees everything created on it): browsers cap live contexts per page, and a
+      // failed shader shouldn't push out a working one.
+      gl?.getExtension('WEBGL_lose_context')?.loseContext();
       return null;
     }
   }

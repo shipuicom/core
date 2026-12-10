@@ -67,6 +67,8 @@ export class ShipShaderInputs {
   readonly pointer = signal<ShipShaderPointer>({ mouse: [0.5, 0.5], velocity: [0, 0], hover: 0 });
   /** The host's size in CSS pixels. */
   readonly size = signal({ width: 0, height: 0 });
+  /** Device pixels per CSS pixel; changes with zoom and when the window moves to another screen. */
+  readonly devicePixelRatio = signal(1);
   readonly visible = signal(false);
   readonly pageHidden = signal(false);
   readonly reducedMotion = signal(false);
@@ -107,6 +109,14 @@ export class ShipShaderInputs {
     onVisibility();
     this.#document.addEventListener('visibilitychange', onVisibility, { signal });
     view.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => this.refresh(), { signal });
+
+    // A resolution query only reports leaving its current value, so watch the new one each time it changes.
+    const onRatio = () => {
+      const ratio = view.devicePixelRatio || 1;
+      this.devicePixelRatio.set(ratio);
+      view.matchMedia(`(resolution: ${ratio}dppx)`).addEventListener('change', onRatio, { once: true, signal });
+    };
+    onRatio();
 
     const resize = new ResizeObserver(() =>
       this.size.set({ width: this.#el.clientWidth, height: this.#el.clientHeight })

@@ -2,7 +2,6 @@ import {
   afterNextRender,
   computed,
   DestroyRef,
-  DOCUMENT,
   effect,
   ElementRef,
   inject,
@@ -15,8 +14,9 @@ import { ShipShaderPassFactory, ShipShaderRenderer } from './ship-shader-rendere
 
 // Never draw more than this many pixels, whatever the element size, DPR and `--shader-res`.
 const MAX_PIXELS = 2_000_000;
-// Wrap the clock so float precision stays fine on GPUs that only have mediump.
-const TIME_WRAP = 10_000;
+// Wrap the clock before float precision runs out (highp keeps about 0.01 s at 100 000). The presets don't repeat at
+// any period, so the wrap is a jump: about once a day at the default speed, every 80 minutes at the fastest.
+const TIME_WRAP = 100_000;
 
 export interface ShipShaderOptions {
   /** The preset's GLSL, appended to the shared header. */
@@ -46,7 +46,6 @@ export interface ShipShaderRef {
 export function shipShader(options: ShipShaderOptions): ShipShaderRef {
   const inputs = inject(ShipShaderInputs);
   const el: HTMLElement = inject(ElementRef).nativeElement;
-  const document = inject(DOCUMENT);
 
   const ready = signal(false);
   const unsupported = signal(false);
@@ -134,7 +133,8 @@ export function shipShader(options: ShipShaderOptions): ShipShaderRef {
       } else if (!on) {
         stop();
       }
-      if (live()) inputs.listen(on && interactive);
+      // Also detaches when the context is lost: `running` needs a live renderer.
+      inputs.listen(on && interactive);
     });
   });
 
@@ -143,9 +143,9 @@ export function shipShader(options: ShipShaderOptions): ShipShaderRef {
   effect(() => {
     const { width, height } = inputs.size();
     const { res } = inputs.settings();
+    const dpr = inputs.devicePixelRatio();
     if (!live() || !renderer || !canvas) return;
 
-    const dpr = document.defaultView?.devicePixelRatio || 1;
     let n = Math.max(1, Math.round(dpr / (Math.min(dpr, 2) * res)));
     while (n < 16 && width * height * (dpr / n) ** 2 > MAX_PIXELS) n++;
 

@@ -49,8 +49,6 @@
       ),
       var(--shader-bg);
 
-    // Presets with hard edges need full resolution to stay crisp.
-
     > canvas {
       position: absolute;
       z-index: -1;
