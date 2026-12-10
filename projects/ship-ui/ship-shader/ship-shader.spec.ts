@@ -3,6 +3,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SHIP_SHADER_AURORA, ShipShaderAurora } from './ship-shader-aurora';
 import { SHIP_SHADER_DOTS, ShipShaderDots } from './ship-shader-dots';
+import { shipShaderFlow } from './ship-shader-flow';
 import { SHIP_SHADER_GLOW, ShipShaderGlow } from './ship-shader-glow';
 import { ShipShaderInputs } from './ship-shader-inputs';
 import { SHIP_SHADER_LINES, ShipShaderLines } from './ship-shader-lines';
@@ -98,11 +99,13 @@ function fakeGl() {
 let gl: ReturnType<typeof fakeGl> | null;
 let intersect: ((entries: { isIntersecting: boolean }[]) => void) | null;
 let reducedMotion: boolean;
+let media: Map<string, () => void>;
 
 beforeEach(() => {
   gl = null;
   intersect = null;
   reducedMotion = false;
+  media = new Map();
 
   vi.stubGlobal(
     'ResizeObserver',
@@ -124,7 +127,7 @@ beforeEach(() => {
   vi.stubGlobal('matchMedia', (query: string) => ({
     matches: query.includes('reduce') && reducedMotion,
     media: query,
-    addEventListener() {},
+    addEventListener: (_type: string, listener: () => void) => media.set(query, listener),
     removeEventListener() {},
   }));
   vi.stubGlobal(
@@ -235,6 +238,50 @@ describe('shader presets', () => {
     expect(lose).toHaveBeenCalled();
   });
 
+  it('stop on context loss, let go of the pointer, and come back on restore', async () => {
+    const { fixture, element } = await create(true, (host) => host.interactive.set(true));
+    await show(fixture, true);
+    const inputs = fixture.debugElement.children[0].injector.get(ShipShaderInputs);
+    const listen = vi.spyOn(inputs, 'listen');
+    const canvas = element.querySelector('canvas')!;
+
+    canvas.dispatchEvent(new Event('webglcontextlost', { cancelable: true }));
+    await fixture.whenStable();
+    expect(cancelAnimationFrame).toHaveBeenCalled();
+    expect(listen).toHaveBeenLastCalledWith(false);
+    expect(element.classList).not.toContain('ready');
+
+    const draws = gl!.drawArrays.mock.calls.length;
+    canvas.dispatchEvent(new Event('webglcontextrestored'));
+    await fixture.whenStable();
+    expect(frames()).toHaveLength(2);
+    expect(listen).toHaveBeenLastCalledWith(true);
+    frames().at(-1)![0](performance.now() + 1000);
+    await fixture.whenStable();
+    expect(gl!.drawArrays.mock.calls.length).toBeGreaterThan(draws);
+    expect(element.classList).toContain('ready');
+  });
+
+  it('resize the drawing buffer when the device pixel ratio changes', async () => {
+    const { fixture, element } = await create(true);
+    const canvas = element.querySelector('canvas')!;
+    const width = canvas.width;
+
+    vi.stubGlobal('devicePixelRatio', 2);
+    media.get('(resolution: 1dppx)')!();
+    await fixture.whenStable();
+
+    expect(canvas.width).toBe(width * 2);
+    expect(media.has('(resolution: 2dppx)')).toBe(true);
+  });
+
+  it('never call the animation frame API when nothing was scheduled, as on the server', async () => {
+    vi.stubGlobal('cancelAnimationFrame', undefined);
+    const { fixture } = await create(false);
+
+    expect(() => fixture.destroy()).not.toThrow();
+  });
+
   it('only dots runs the fluid pass, and steps it each frame', async () => {
     const mesh = await create(true);
     await show(mesh.fixture, true);
@@ -312,6 +359,29 @@ describe('shader programs', () => {
 
   it('ships no GLSL comments', () => {
     for (const [, source] of presets) expect(SHIP_SHADER_HEADER + source).not.toMatch(/\/\/|\/\*/);
+  });
+
+  it('a shader that fails to compile gives its context back', () => {
+    gl = fakeGl();
+    const lose = vi.fn();
+    gl.getExtension.mockReturnValue({ loseContext: lose });
+    gl.getShaderParameter.mockReturnValue(false);
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    expect(ShipShaderRenderer.create(document.createElement('canvas'), SHIP_SHADER_MESH)).toBeNull();
+    expect(lose).toHaveBeenCalled();
+  });
+
+  it('a fluid pass that cannot be set up frees what it created and leaves the dots without it', () => {
+    gl = fakeGl();
+    gl.checkFramebufferStatus.mockReturnValue(0);
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    const renderer = ShipShaderRenderer.create(document.createElement('canvas'), SHIP_SHADER_DOTS, shipShaderFlow);
+    expect(renderer).not.toBeNull();
+    expect(gl.deleteFramebuffer).toHaveBeenCalledTimes(2);
+    expect(gl.deleteTexture).toHaveBeenCalledTimes(2);
+    expect(gl.deleteProgram).toHaveBeenCalledTimes(1);
   });
 
   it('the renderer returns null rather than throwing when WebGL cannot be created', () => {

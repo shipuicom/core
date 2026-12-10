@@ -61,11 +61,21 @@ const FLOW_SIZE = 128;
  */
 export const shipShaderFlow: ShipShaderPassFactory = (renderer) => {
   const gl = renderer.gl;
+  const textures: WebGLTexture[] = [];
+  const buffers: WebGLFramebuffer[] = [];
+  let program: WebGLProgram | null = null;
+
+  // Also the cleanup when setup fails part-way, so a failed pass leaves nothing behind on the GPU.
+  const dispose = () => {
+    gl.deleteProgram(program);
+    textures.forEach((texture) => gl.deleteTexture(texture));
+    buffers.forEach((buffer) => gl.deleteFramebuffer(buffer));
+  };
 
   try {
-    const { program, uniforms: u } = renderer.link(SHIP_SHADER_FLOW_SOURCE);
-    const textures: WebGLTexture[] = [];
-    const buffers: WebGLFramebuffer[] = [];
+    const linked = renderer.link(SHIP_SHADER_FLOW_SOURCE);
+    const u = linked.uniforms;
+    program = linked.program;
     let width = 0;
     let height = 0;
     let read = 0;
@@ -135,11 +145,7 @@ export const shipShaderFlow: ShipShaderPassFactory = (renderer) => {
         return true;
       },
 
-      dispose() {
-        gl.deleteProgram(program);
-        textures.forEach((texture) => gl.deleteTexture(texture));
-        buffers.forEach((buffer) => gl.deleteFramebuffer(buffer));
-      },
+      dispose,
     };
 
     pass.resize();
@@ -152,6 +158,7 @@ export const shipShaderFlow: ShipShaderPassFactory = (renderer) => {
   } catch (error) {
     // The pattern still draws and animates; it just doesn't react to the pointer.
     console.warn('sh-shader: the fluid buffer is unavailable', error);
+    dispose();
     return null;
   }
 };
