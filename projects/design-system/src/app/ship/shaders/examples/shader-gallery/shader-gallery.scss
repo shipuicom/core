@@ -1,0 +1,40 @@
+@use 'helpers' as *;
+
+:host {
+  display: block;
+  width: 100%;
+}
+
+.gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(#{p2r(260)}, 1fr));
+  gap: p2r(16);
+  padding: p2r(20);
+}
+
+.tile {
+  height: p2r(220);
+  border-radius: var(--shape-4);
+  border: 1px solid rgb(from var(--base-12) r g b / 0.09);
+}
+
+.label {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: p2r(2);
+  padding: p2r(14) p2r(16);
+  background: linear-gradient(to top, rgb(from var(--base-1) r g b / 0.85), transparent);
+  pointer-events: none;
+
+  b {
+    font: var(--paragraph-20B);
+    color: var(--base-12);
+  }
+
+  span {
+    font: var(--paragraph-30);
+    color: var(--base-11);
+  }
+}

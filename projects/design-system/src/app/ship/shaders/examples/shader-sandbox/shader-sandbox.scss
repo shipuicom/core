@@ -1,0 +1,10 @@
+@use 'helpers' as *;
+
+:host {
+  display: block;
+  width: 100%;
+}
+
+.shader {
+  height: p2r(420);
+}

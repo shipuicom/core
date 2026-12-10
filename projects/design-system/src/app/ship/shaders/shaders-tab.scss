@@ -1,0 +1,32 @@
+@use '../showcase' as *;
+
+:host {
+  @extend %tab-host;
+}
+
+.content {
+  display: flex;
+  flex-direction: column;
+  gap: p2r(20);
+}
+
+app-shader-gallery,
+app-shader-hero,
+app-shader-sandbox,
+app-shader-custom {
+  display: block;
+  width: 100%;
+}
+
+// Compact sliders in the previewer's controls bar.
+.controls-slider {
+  display: flex;
+  align-items: center;
+  gap: p2r(8);
+  font: var(--paragraph-30);
+  color: var(--base-11);
+
+  sh-range-slider {
+    width: p2r(120);
+  }
+}

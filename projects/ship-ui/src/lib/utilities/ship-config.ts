@@ -130,6 +130,7 @@ export interface ShipConfig {
   chat?: ShipComponentConfig;
   avatar?: ShipComponentConfig;
   chartSparkline?: ShipComponentConfig;
+  shader?: ShipComponentConfig;
   colorPickerInput?: ShipComponentConfig;
   editor?: ShipComponentConfig;
   themeToggle?: ShipComponentConfig;

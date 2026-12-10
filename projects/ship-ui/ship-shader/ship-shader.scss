@@ -1,0 +1,84 @@
+@use 'helpers' as *;
+
+@layer ship {
+  sh-shader-aurora,
+  sh-shader-dots,
+  sh-shader-glow,
+  sh-shader-lines,
+  sh-shader-mesh,
+  sh-shader-waves {
+    // Colours: any CSS colour, var(), light-dark() or color-mix() works.
+    --shader-bg: var(--base-1);
+    --shader-c1: var(--c-9, var(--primary-9));
+    --shader-c2: var(--c-7, var(--accent-9));
+    --shader-c3: var(--c-6, var(--primary-6));
+    --shader-c4: var(--c-3, var(--primary-3));
+    // Unitless numbers.
+    --shader-speed: 1;
+    --shader-scale: 1;
+    --shader-intensity: 1;
+    --shader-grain: 0.04;
+    // Grain patterns per second, cross-faded; 0 keeps the grain still.
+    --shader-grain-speed: 0;
+    // Drawing resolution as a fraction of the device pixels; smooth presets look the same at a fraction of the cost.
+    --shader-res: 0.6;
+    --shader-fps: 60;
+    --shader-fade: 600ms;
+
+    position: relative;
+    display: block;
+    isolation: isolate;
+    overflow: hidden;
+
+    // Shown until the first frame and for good where WebGL is missing: the same colours as a static gradient.
+    background:
+      radial-gradient(
+        ellipse 70% 60% at 20% 15%,
+        color-mix(in srgb, var(--shader-c1) 55%, transparent),
+        transparent 70%
+      ),
+      radial-gradient(
+        ellipse 60% 60% at 85% 30%,
+        color-mix(in srgb, var(--shader-c2) 45%, transparent),
+        transparent 70%
+      ),
+      radial-gradient(
+        ellipse 80% 60% at 50% 100%,
+        color-mix(in srgb, var(--shader-c3) 35%, transparent),
+        transparent 70%
+      ),
+      var(--shader-bg);
+
+    // Presets with hard edges need full resolution to stay crisp.
+
+    > canvas {
+      position: absolute;
+      z-index: -1;
+      display: block;
+      width: 100%;
+      height: 100%;
+      inset: 0 auto auto 0;
+      // Whole-pixel upscaling (see the component): keep each canvas pixel a sharp block so the grain stays grain.
+      image-rendering: pixelated;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity var(--shader-fade) ease;
+    }
+
+    &.ready > canvas {
+      opacity: 1;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      > canvas {
+        transition: none;
+      }
+    }
+  }
+
+  // Presets with hard edges need full resolution to stay crisp.
+  sh-shader-dots,
+  sh-shader-lines {
+    --shader-res: 1;
+  }
+}

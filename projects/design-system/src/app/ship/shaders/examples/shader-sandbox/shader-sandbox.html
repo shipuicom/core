@@ -1,0 +1,74 @@
+@switch (type()) {
+  @case ('mesh') {
+    <sh-shader-mesh
+      class="shader"
+      [color]="color()"
+      [interactive]="interactive()"
+      [paused]="paused()"
+      [style.--shader-speed]="speed()"
+      [style.--shader-scale]="scale()"
+      [style.--shader-intensity]="intensity()"
+      [style.--shader-grain]="grain()"
+      [style.--shader-grain-speed]="grainSpeed()" />
+  }
+  @case ('aurora') {
+    <sh-shader-aurora
+      class="shader"
+      [color]="color()"
+      [interactive]="interactive()"
+      [paused]="paused()"
+      [style.--shader-speed]="speed()"
+      [style.--shader-scale]="scale()"
+      [style.--shader-intensity]="intensity()"
+      [style.--shader-grain]="grain()"
+      [style.--shader-grain-speed]="grainSpeed()" />
+  }
+  @case ('waves') {
+    <sh-shader-waves
+      class="shader"
+      [color]="color()"
+      [interactive]="interactive()"
+      [paused]="paused()"
+      [style.--shader-speed]="speed()"
+      [style.--shader-scale]="scale()"
+      [style.--shader-intensity]="intensity()"
+      [style.--shader-grain]="grain()"
+      [style.--shader-grain-speed]="grainSpeed()" />
+  }
+  @case ('dots') {
+    <sh-shader-dots
+      class="shader"
+      [color]="color()"
+      [interactive]="interactive()"
+      [paused]="paused()"
+      [style.--shader-speed]="speed()"
+      [style.--shader-scale]="scale()"
+      [style.--shader-intensity]="intensity()"
+      [style.--shader-grain]="grain()"
+      [style.--shader-grain-speed]="grainSpeed()" />
+  }
+  @case ('glow') {
+    <sh-shader-glow
+      class="shader"
+      [color]="color()"
+      [interactive]="interactive()"
+      [paused]="paused()"
+      [style.--shader-speed]="speed()"
+      [style.--shader-scale]="scale()"
+      [style.--shader-intensity]="intensity()"
+      [style.--shader-grain]="grain()"
+      [style.--shader-grain-speed]="grainSpeed()" />
+  }
+  @case ('lines') {
+    <sh-shader-lines
+      class="shader"
+      [color]="color()"
+      [interactive]="interactive()"
+      [paused]="paused()"
+      [style.--shader-speed]="speed()"
+      [style.--shader-scale]="scale()"
+      [style.--shader-intensity]="intensity()"
+      [style.--shader-grain]="grain()"
+      [style.--shader-grain-speed]="grainSpeed()" />
+  }
+}

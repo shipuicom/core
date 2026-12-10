@@ -23,6 +23,11 @@ sh-tabs {
   font: var(--paragraph-20B);
   white-space: nowrap;
 
+  .tag {
+    font-family: var(--font-family-mono, ui-monospace, monospace);
+    font-weight: 400;
+  }
+
   .anchor-link {
     color: inherit;
     opacity: 0.3;

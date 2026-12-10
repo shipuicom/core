@@ -448,6 +448,11 @@ export const COMPONENT_A11Y_MAP: Record<string, { url: string; rules: AriaRules[
       }
     ]
   },
+  'shaders': {
+    // The sandbox and the custom-colour example live on the examples tab.
+    url: 'http://localhost:4205/shaders/examples',
+    rules: []
+  },
   'blocks': {
     // Every block has a sandbox on the examples tab.
     url: 'http://localhost:4205/blocks/examples',

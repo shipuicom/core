@@ -279,6 +279,7 @@ export class ConfigEditor {
     { name: 'Event Card', route: '/event-cards', configKey: 'eventCard', controls: [color, sheet] },
     { name: 'Icon', route: '/icons', configKey: 'icon', controls: [color, select('size', 'Size', options('small', 'large'))] },
     { name: 'Progress Bar', route: '/progress-bars', configKey: 'progressBar', controls: [color, sheet] },
+    { name: 'Shader', route: '/shaders', configKey: 'shader', controls: [color] },
     { name: 'Sidenav', route: '/sidenavs', configKey: 'sidenavType', controls: [select('type', 'Type', sidenavOptions)] },
     { name: 'Spinner', route: '/spinners', configKey: 'spinner', controls: [color] },
     { name: 'Stepper', route: '/steppers', configKey: 'stepper', controls: [color] },
